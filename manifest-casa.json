@@ -1,0 +1,17 @@
+{
+  "id": "casa-affitto",
+  "name": "Casa in affitto",
+  "short_name": "Casa affitto",
+  "description": "Gestione pagamenti della casa in affitto",
+  "start_url": "casa-affitto.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6f9",
+  "theme_color": "#0f766e",
+  "icons": [
+    { "src": "icona-casa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icona-casa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icona-casa-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

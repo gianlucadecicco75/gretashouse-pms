@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Casa in Affitto — Gestione pagamenti</title>
+<link rel="manifest" href="manifest-casa.json">
+<meta name="theme-color" content="#0f766e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Casa affitto">
+<link rel="apple-touch-icon" href="icona-casa-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icona-casa-192.png">
 <style>
 :root{
   --bg:#f4f6f9; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb;
@@ -11,7 +19,7 @@
   --amber:#d97706; --greenbg:#dcfce7; --redbg:#fee2e2; --amberbg:#fef3c7; --bluebg:#dbeafe;
 }
 *{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+body{margin:0;padding-top:env(safe-area-inset-top);font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
 .app{display:flex;min-height:100vh}
 .sidebar{width:230px;background:var(--side);color:#e2e8f0;display:flex;flex-direction:column;position:fixed;top:0;bottom:0;left:0}
 .sidebar h1{font-size:17px;margin:0;padding:20px 18px 4px}
@@ -107,7 +115,16 @@ textarea{width:100%;min-height:70px;resize:vertical}
   .app{flex-direction:column}
   .main{margin-left:0;padding:16px}
   .grid2,.form{grid-template-columns:1fr}
+  .page-head > div{flex-wrap:wrap}
+  .cards{grid-template-columns:1fr 1fr}
+  .card .val{font-size:19px}
+  .modal-bg{padding:10px}
+  .modal{padding:16px}
+  select,input,textarea{font-size:16px}
 }
+.invio-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.invio-btns .btn{padding:11px 10px}
+@media (max-width:560px){ .invio-btns{grid-template-columns:1fr} }
 @media print{
   .sidebar,.filters,.btn,.no-print{display:none!important}
   .main{margin:0;padding:0}
@@ -132,7 +149,7 @@ textarea{width:100%;min-height:70px;resize:vertical}
     <div class="side-foot">
       <span class="sync" id="sync-status">💾 Salvato solo su questo computer</span>
       <a onclick="forzaAggiornamentoApp()" style="display:block;color:#93c5fd;cursor:pointer;margin-bottom:4px">🔄 Aggiorna app</a>
-      <span id="app-build-tag">Build 10/12/2026 · 17:19</span>
+      <span id="app-build-tag">Build 10/12/2026 · 17:22</span>
     </div>
   </aside>
 
@@ -302,6 +319,26 @@ textarea{width:100%;min-height:70px;resize:vertical}
         <div id="s-esito" class="hint"></div>
       </div>
       <div class="box">
+        <h3>📱 Usare il programma su telefono e tablet</h3>
+        <p class="hint">1) Apri la pagina del programma su Safari (iPhone/iPad) o Chrome (Android).<br>
+          2) iPhone/iPad: Condividi → <b>Aggiungi alla schermata Home</b>. Android: menu ⋮ → <b>Aggiungi a schermata Home / Installa app</b>.<br>
+          3) La prima volta che apri l'icona, il collegamento a Supabase va rimesso: o lo riscrivi, o scarichi qui il file di collegamento e lo importi sul telefono.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button class="btn gray" onclick="esportaCollegamento()">⬇ Scarica file di collegamento</button>
+          <label class="btn gray" style="display:inline-block">⬆ Importa file di collegamento<input type="file" accept=".json" style="display:none" onchange="importaCollegamento(this)"></label>
+        </div>
+      </div>
+      <div class="box">
+        <h3>📧 Invio ricevute per email</h3>
+        <p class="hint">Le email partono dalla tua casella usando la stessa funzione del PMS di Greta's House (<b>invio-ricevuta</b>), quindi serve il collegamento a Supabase qui sopra. Usa la stessa email e password che hai messo nel PMS. Restano salvate solo su questo dispositivo.</p>
+        <div class="form" style="margin-top:12px">
+          <div class="fg"><label>Email da cui inviare</label><input id="s-mail" type="email" placeholder="es. nome@libero.it"></div>
+          <div class="fg"><label>Password della email</label><input id="s-mailpass" type="password"></div>
+          <div class="fg full"><label>Firma in fondo ai messaggi</label><input id="s-firma" placeholder="Es. Gian"></div>
+        </div>
+        <button class="btn" style="margin-top:12px" onclick="salvaEmail()">💾 Salva impostazioni email</button>
+      </div>
+      <div class="box">
         <h3>🗑 Zona pericolosa</h3>
         <p class="hint">Cancella tutti i movimenti da questo programma (contratto e utenze restano). Fai prima una copia di sicurezza.</p>
         <button class="btn red" style="margin-top:8px" onclick="cancellaTutto()">Cancella tutti i movimenti</button>
@@ -421,7 +458,7 @@ async function sincronizza(silenzioso){
   }catch(e){ console.error(e); setSync('⚠️ Collegamento online non riuscito'); }
 }
 function salvaCloud(){
-  cloud = { url: val('s-url').trim(), key: val('s-key').trim() };
+  cloud = Object.assign({}, cloud, { url: val('s-url').trim(), key: val('s-key').trim() });
   localStorage.setItem(LS_CLOUD, JSON.stringify(cloud));
   document.getElementById('s-esito').textContent = 'Collegamento salvato. Controllo i dati…';
   sincronizza(false).then(verificaCloud);
@@ -438,7 +475,7 @@ async function verificaCloud(){
 }
 function scollegaCloud(){
   if(!confirm('Scollegare Supabase da questo computer? I dati restano sia qui che online.')) return;
-  cloud = {}; localStorage.removeItem(LS_CLOUD);
+  cloud = { mail: cloud.mail, mailPass: cloud.mailPass, firma: cloud.firma }; localStorage.setItem(LS_CLOUD, JSON.stringify(cloud));
   setVal('s-url',''); setVal('s-key','');
   setSync('💾 Salvato solo su questo computer');
   document.getElementById('s-esito').textContent = 'Scollegato.';
@@ -560,7 +597,8 @@ function renderTutto(){
   riempiAnni('f-anno', true);
   renderDashboard(); renderMovimenti(); renderAffitti(); renderBollette(); renderReport();
   if(paginaAttiva === 'contratto') renderContratto();
-  if(paginaAttiva === 'impostazioni'){ setVal('s-url', cloud.url || ''); setVal('s-key', cloud.key || ''); }
+  if(paginaAttiva === 'impostazioni'){ setVal('s-url', cloud.url || ''); setVal('s-key', cloud.key || '');
+    setVal('s-mail', cloud.mail || ''); setVal('s-mailpass', cloud.mailPass || ''); setVal('s-firma', cloud.firma || ''); }
 }
 
 function renderDashboard(){
@@ -643,7 +681,7 @@ function tabellaMovimenti(lista, conTotali){
     h += `<tr><td>${fData(m.data)}</td><td>${esc(m.categoria)}</td><td>${desc}${m.note ? '<div class="hint" style="margin:0">' + esc(m.note) + '</div>' : ''}</td>
       <td>${esc(m.metodo || '')}</td><td>${stato}</td>
       <td class="num ${pagataDaInq(m) ? '' : (m.tipo === 'entrata' ? 'pos' : 'neg')}" ${pagataDaInq(m) ? 'style="color:#9ca3af" title="Pagata da ' + esc(nomeInq()) + ': non esce dalla tua cassa"' : ''}><b>${segno} ${eur(m.importo)}</b></td>
-      <td class="num no-print">${m.categoria === 'Affitto' && m.stato !== 'da_pagare' ? `<button class="btn ghost sm" title="Stampa ricevuta" onclick="stampaRicevuta('${m.id}')">🧾</button>` : ''}
+      <td class="num no-print" style="white-space:nowrap">${m.categoria === 'Affitto' && m.stato !== 'da_pagare' ? `<button class="btn ghost sm" title="Stampa ricevuta" onclick="stampaRicevuta('${m.id}')">🧾</button><button class="btn ghost sm" title="Invia ricevuta per email o WhatsApp" onclick="inviaRicevuta('${m.id}')">📤</button>` : ''}
         <button class="btn ghost sm" title="Modifica" onclick="apriMovimento('${m.id}')">✏️</button>
         <button class="btn ghost sm" title="Elimina" onclick="eliminaMovimento('${m.id}')">🗑</button></td></tr>`;
   });
@@ -697,7 +735,8 @@ function renderAffitti(){
         ${pagamenti.map(p => '<br>versati il ' + fData(p.data) + (nMesi(p) > 1 ? ' · <b>' + eur(p.importo) + '</b> per ' + nMesi(p) + ' mesi' : '') + (p.metodo ? ' · ' + esc(p.metodo) : '')).join('')}</div>
       <div class="acts">
         ${st.s !== 'pagato' && st.s !== 'fuori' ? `<button class="btn green sm" onclick="registraAffitto('${ym}')">+ Registra</button>` : ''}
-        ${pagamenti.map(p => `<button class="btn gray sm" onclick="stampaRicevuta('${p.id}')">🧾 Ricevuta</button>`).join('')}
+        ${pagamenti.map(p => `<button class="btn gray sm" onclick="stampaRicevuta('${p.id}')">🧾 Ricevuta</button><button class="btn sm" onclick="inviaRicevuta('${p.id}')">📤 Invia</button>`).join('')}
+        ${pagamenti.some(p => (p.invii||[]).length) ? '<div class="hint" style="width:100%;margin:2px 0 0">✓ ricevuta inviata</div>' : ''}
       </div></div>`;
   }
   document.getElementById('aff-mesi').innerHTML = h;
@@ -1016,12 +1055,12 @@ function apriEstratto(){
     </div>
     <p class="hint">La "situazione ad oggi" in alto è sempre quella complessiva; il periodo scelto decide quali righe di dettaglio stampare.</p>
     <div class="foot"><div></div><div style="display:flex;gap:8px"><button class="btn gray" onclick="chiudiModal()">Annulla</button>
+      <button class="btn" onclick="inviaEstratto(val('e-anno'))">📤 Invia a ${esc(nomeInq())}</button>
       <button class="btn" onclick="stampaEstratto(val('e-anno'), document.getElementById('e-firme').checked)">🖨 Apri pagina da stampare</button></div></div>`;
   document.getElementById('modal-bg').classList.add('open');
 }
-function stampaEstratto(anno, firme){
+function datiEstratto(anno){
   const c = S.contratto, inq = nomeInq(), tot = totaleDovutoInquilino();
-  if(!(Number(c.canone) > 0) || !c.inizio){ alert('Prima inserisci affitto mensile e inizio contratto in "Contratto e utenze".'); return; }
   const righe = righeAffitto(anno);
   const tR = righe.reduce((a,x) => ({ d: a.d + x.dovuto, p: a.p + x.pagato, ar: a.ar + x.arretrato, an: a.an + x.anticipo }), { d:0, p:0, ar:0, an:0 });
   const vers = versamentiAffitto().filter(m => !anno || m.data.slice(0,4) === anno || righe.some(r => copreMese(m, r.ym)))
@@ -1033,6 +1072,11 @@ function stampaEstratto(anno, firme){
   const saldoFinale = voci.length ? voci[voci.length-1].progressivo : saldoIniziale;
   const sgn = n => (n < -0.004 ? '−' : '') + eur(Math.abs(n));
   const periodo = anno ? 'Anno ' + anno : 'Dal ' + fData(c.inizio) + ' al ' + fData(oggiISO());
+  return { c, inq, tot, righe, tR, vers, voci, saldoIniziale, saldoFinale, sgn, periodo };
+}
+function stampaEstratto(anno, firme){
+  if(!(Number(S.contratto.canone) > 0) || !S.contratto.inizio){ alert('Prima inserisci affitto mensile e inizio contratto in "Contratto e utenze".'); return; }
+  const { c, inq, tot, righe, tR, vers, voci, saldoIniziale, saldoFinale, sgn, periodo } = datiEstratto(anno);
   chiudiModal();
   const w = window.open('', '_blank');
   if(!w){ alert('Il browser ha bloccato la finestra. Consenti i popup per questa pagina.'); return; }
@@ -1156,9 +1200,223 @@ function cancellaTutto(){
 }
 function scarica(testo, nome, tipo){
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([testo], { type: tipo }));
+  a.href = URL.createObjectURL(testo instanceof Blob ? testo : new Blob([testo], { type: tipo }));
   a.download = nome; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+/* ===================== INVIO EMAIL / WHATSAPP ===================== */
+function caricaScript(src){
+  return new Promise((ok, ko) => {
+    if(document.querySelector('script[src="' + src + '"]')) return ok();
+    const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => ko(new Error('Impossibile caricare ' + src + ' (serve internet)'));
+    document.head.appendChild(sc);
+  });
+}
+async function jsPDFpronto(conTabelle){
+  await caricaScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+  if(conTabelle) await caricaScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js');
+  return window.jspdf.jsPDF;
+}
+// jsPDF con i font standard non stampa "€" e "→": li sostituisco
+function pdfTxt(t){ return String(t == null ? '' : t).replace(/€/g, 'EUR').replace(/→/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/−/g, '-').replace(/ | /g, ' '); }
+function datiRicevuta(m){
+  const anno = m.data.slice(0,4);
+  const lista = S.movimenti.filter(x => x.categoria === 'Affitto' && x.stato !== 'da_pagare' && x.data.slice(0,4) === anno)
+    .sort((a,b) => (a.data + a.creato).localeCompare(b.data + b.creato));
+  const periodo = nMesi(m) > 1 ? 'ai mesi da ' + nomeMese(m.meseRif) + ' a ' + nomeMese(addMesi(m.meseRif, nMesi(m)-1)) + ' (' + nMesi(m) + ' mensilità da ' + eur(m.importo / nMesi(m)) + ')'
+    : 'al mese di ' + (nomeMese(m.meseRif) || '________');
+  return { num: lista.findIndex(x => x.id === m.id) + 1, anno, periodo };
+}
+async function pdfRicevuta(m){
+  const jsPDF = await jsPDFpronto(false), c = S.contratto, r = datiRicevuta(m);
+  const d = new jsPDF({ unit:'mm', format:'a4' }), L = 22, W = 166;
+  let y = 30;
+  d.setFont('times','bold'); d.setFontSize(16); d.text(pdfTxt('RICEVUTA DI PAGAMENTO CANONE DI LOCAZIONE'), 105, y, { align:'center' });
+  y += 8; d.setFont('times','normal'); d.setFontSize(11); d.text('N. ' + r.num + '/' + r.anno, 105, y, { align:'center' });
+  y += 16; d.setFontSize(12);
+  const par = t => { const l = d.splitTextToSize(pdfTxt(t), W); d.text(l, L, y); y += l.length * 6 + 5; };
+  par('Il/La sottoscritto/a ' + (c.proprietario || '________________') + (c.cfProprietario ? ', C.F. ' + c.cfProprietario : '') +
+      ", in qualità di proprietario/a dell'immobile sito in " + (c.indirizzo || '________________') + ',');
+  d.setFont('times','bold'); d.text('DICHIARA DI AVER RICEVUTO', 105, y, { align:'center' }); y += 10; d.setFont('times','normal');
+  par('dal/dalla Sig./Sig.ra ' + (c.inquilino || '________________') + (c.cfInquilino ? ', C.F. ' + c.cfInquilino : '') + ', la somma di');
+  d.setFont('times','bold'); d.setFontSize(16); const imp = pdfTxt(eur(m.importo)), wImp = d.getTextWidth(imp) + 14;
+  d.rect(105 - wImp/2, y - 7, wImp, 11); d.text(imp, 105, y, { align:'center' }); y += 14; d.setFont('times','normal'); d.setFontSize(12);
+  par('quale canone di locazione relativo ' + r.periodo + (m.descrizione ? ' (' + m.descrizione + ')' : '') + '.');
+  par('Pagamento effettuato il ' + fData(m.data) + (m.metodo ? ' tramite ' + m.metodo.toLowerCase() : '') + '.');
+  par('Luogo e data: ______________________, ' + fData(oggiISO()));
+  y += 25; d.line(L, y, L + 70, y); d.line(L + W - 70, y, L + W, y); y += 5; d.setFontSize(10);
+  d.text('Firma del proprietario', L + 35, y, { align:'center' }); d.text("Firma dell'inquilino (per ricevuta)", L + W - 35, y, { align:'center' });
+  return d;
+}
+async function pdfEstratto(anno){
+  const jsPDF = await jsPDFpronto(true);
+  const { c, inq, tot, righe, tR, vers, voci, saldoIniziale, saldoFinale, sgn, periodo } = datiEstratto(anno);
+  const d = new jsPDF({ unit:'mm', format:'a4' }); const L = 15;
+  d.setFont('helvetica','bold'); d.setFontSize(15); d.text('Riepilogo dovuto e versato', L, 18);
+  d.setFont('helvetica','normal'); d.setFontSize(9);
+  d.text(pdfTxt((c.nomeCasa || '') + (c.indirizzo ? ' - ' + c.indirizzo : '')), L, 24);
+  d.text(pdfTxt(periodo + ' - stampato il ' + fData(oggiISO())), L, 29);
+  d.text(pdfTxt('Proprietario: ' + (c.proprietario || '') + '   Inquilino: ' + inq + '   Affitto: ' + eur(c.canone) + ' al mese'), L, 34);
+  const sit = tot.totale > 0.004 ? inq + ' deve ' + eur(tot.totale) : tot.totale < -0.004 ? 'Credito di ' + inq + ': ' + eur(-tot.totale) : 'In pari';
+  const opt = (y) => ({ startY: y, theme:'grid', styles:{ fontSize:9, cellPadding:1.8 }, headStyles:{ fillColor:[15,118,110] }, footStyles:{ fillColor:[240,240,240], textColor:20, fontStyle:'bold' }, margin:{ left:L, right:L } });
+  d.autoTable(Object.assign(opt(40), { body: [
+    ['Affitti maturati da saldare', pdfTxt(eur(tot.arretrato))],
+    ['Bollette da rimborsare', pdfTxt(sgn(tot.bollette))],
+    [{ content:'SITUAZIONE AD OGGI', styles:{ fontStyle:'bold' } }, { content: pdfTxt(sit), styles:{ fontStyle:'bold', textColor: tot.totale > 0.004 ? [185,28,28] : [21,128,61] } }]
+  ], columnStyles:{ 1:{ halign:'right' } } }));
+  let y = d.lastAutoTable.finalY + 8;
+  d.setFont('helvetica','bold'); d.setFontSize(11); d.text('1. Affitti - mese per mese', L, y);
+  d.autoTable(Object.assign(opt(y + 2), { head:[['Mese','Dovuto','Versato','Differenza','Note']],
+    body: righe.map(r => [nomeMese(r.ym), r.scad ? pdfTxt(eur(r.dovuto)) : 'non scaduto', r.pagato ? pdfTxt(eur(r.pagato)) : '-',
+      r.arretrato > 0.004 ? pdfTxt('- ' + eur(r.arretrato)) : (r.scad ? 'ok' : ''), r.arretrato > 0.004 ? (r.pagato ? 'saldato in parte' : 'da saldare') : (!r.scad && r.pagato ? 'pagato in anticipo' : '')]),
+    foot: [['Totale', pdfTxt(eur(tR.d)), pdfTxt(eur(tR.p)), tR.ar > 0.004 ? pdfTxt('- ' + eur(tR.ar)) : 'ok', '']],
+    columnStyles:{ 1:{ halign:'right' }, 2:{ halign:'right' }, 3:{ halign:'right' } } }));
+  y = d.lastAutoTable.finalY + 8;
+  d.setFont('helvetica','bold'); d.setFontSize(11); d.text("2. Versamenti dell'affitto ricevuti", L, y);
+  d.autoTable(Object.assign(opt(y + 2), { head:[['Data','Mesi coperti','Modalita','Importo']],
+    body: vers.length ? vers.map(m => [fData(m.data), pdfTxt(periodoAffitto(m)), m.metodo || '', pdfTxt(eur(m.importo))]) : [['','Nessun versamento','','']],
+    foot: [['', '', 'Totale', pdfTxt(eur(somma(vers)))]], columnStyles:{ 3:{ halign:'right' } } }));
+  y = d.lastAutoTable.finalY + 8;
+  d.setFont('helvetica','bold'); d.setFontSize(11); d.text('3. Bollette anticipate e rimborsi', L, y);
+  const bodyB = (anno ? [['', pdfTxt('Saldo al 01/01/' + anno), '', '', pdfTxt(sgn(saldoIniziale))]] : [])
+    .concat(voci.map(v => [fData(v.m.data), pdfTxt(v.testo), v.segno > 0 ? pdfTxt(eur(v.m.importo)) : '', v.segno < 0 ? pdfTxt(eur(v.m.importo)) : '', pdfTxt(sgn(v.progressivo))]));
+  d.autoTable(Object.assign(opt(y + 2), { head:[['Data','Descrizione', inq + ' deve', inq + ' ha dato', 'Saldo']],
+    body: bodyB.length ? bodyB : [['','Nessun movimento','','','']],
+    foot: [['', 'Saldo bollette', '', '', pdfTxt(sgn(saldoFinale))]],
+    columnStyles:{ 2:{ halign:'right' }, 3:{ halign:'right' }, 4:{ halign:'right' } } }));
+  return d;
+}
+function telWA(t){
+  let n = String(t || '').replace(/[^\d+]/g, '');
+  if(n.startsWith('+')) n = n.slice(1); else if(n.startsWith('00')) n = n.slice(2); else if(n && !n.startsWith('39')) n = '39' + n;
+  return n;
+}
+function firma(){ return cloud.firma || S.contratto.proprietario || ''; }
+
+let invio = null;
+function inviaRicevuta(id){
+  const m = S.movimenti.find(x => x.id === id); if(!m) return;
+  const r = datiRicevuta(m), inq = S.contratto.inquilino || '';
+  apriInvio({
+    titolo: 'Invia ricevuta affitto n. ' + r.num + '/' + r.anno,
+    oggetto: 'Ricevuta affitto ' + periodoAffitto(m).replace(/ \(\d+ mesi\)/, ''),
+    testo: 'Ciao ' + inq + ',\nti confermo di aver ricevuto ' + eur(m.importo) + ' per l\'affitto ' + (nMesi(m) > 1 ? 'dei mesi da ' + nomeMese(m.meseRif) + ' a ' + nomeMese(addMesi(m.meseRif, nMesi(m)-1)) : 'di ' + nomeMese(m.meseRif)) +
+      ', pagati il ' + fData(m.data) + (m.metodo ? ' tramite ' + m.metodo.toLowerCase() : '') + '.\nIn allegato la ricevuta n. ' + r.num + '/' + r.anno + '.\n\nGrazie,\n' + firma(),
+    nomeFile: 'Ricevuta-affitto-' + r.num + '-' + r.anno + '.pdf',
+    creaPDF: () => pdfRicevuta(m),
+    registra: canale => { (m.invii = m.invii || []).push({ canale, data: new Date().toISOString() }); salva(); }
+  });
+}
+function inviaEstratto(anno){
+  if(!(Number(S.contratto.canone) > 0) || !S.contratto.inizio){ alert('Prima inserisci affitto mensile e inizio contratto in "Contratto e utenze".'); return; }
+  const t = totaleDovutoInquilino(), inq = S.contratto.inquilino || '';
+  apriInvio({
+    titolo: 'Invia riepilogo dovuto / versato',
+    oggetto: 'Riepilogo affitto e bollette al ' + fData(oggiISO()),
+    testo: 'Ciao ' + inq + ',\nti mando il riepilogo aggiornato al ' + fData(oggiISO()) + ':\n' +
+      '• Affitti da saldare: ' + eur(t.arretrato) + '\n• Bollette da rimborsare: ' + (t.bollette < 0 ? '− ' : '') + eur(Math.abs(t.bollette)) + '\n' +
+      (t.totale > 0.004 ? 'Totale da saldare: ' + eur(t.totale) : t.totale < -0.004 ? 'Hai un credito di ' + eur(-t.totale) : 'Siamo in pari 👍') +
+      '\n\nIl dettaglio è nel PDF allegato.\n\nGrazie,\n' + firma(),
+    nomeFile: 'Riepilogo-affitto-' + oggiISO() + '.pdf',
+    creaPDF: () => pdfEstratto(anno),
+    registra: () => {}
+  });
+}
+function apriInvio(cfg){
+  invio = cfg;
+  const c = S.contratto, puoEmail = cloudAttivo();
+  document.getElementById('modal').innerHTML = `
+    <h3>📤 ${esc(cfg.titolo)}</h3>
+    <div class="form">
+      <div class="fg"><label>Email di ${esc(nomeInq())}</label><input id="i-mail" type="email" value="${esc(c.emailInquilino)}"></div>
+      <div class="fg"><label>Cellulare di ${esc(nomeInq())}</label><input id="i-tel" type="tel" value="${esc(c.telInquilino)}" placeholder="Es. 333 1234567"></div>
+      <div class="fg full"><label>Oggetto (email)</label><input id="i-ogg" value="${esc(cfg.oggetto)}"></div>
+      <div class="fg full"><label>Messaggio (puoi modificarlo)</label><textarea id="i-testo" style="min-height:150px">${esc(cfg.testo)}</textarea></div>
+    </div>
+    <div class="invio-btns">
+      <button class="btn" onclick="invioEmailPDF()" ${puoEmail ? '' : 'disabled style="opacity:.5" title="Serve il collegamento a Supabase"'}>📧 Email con PDF allegato</button>
+      <button class="btn green" onclick="invioWhatsApp()">💬 WhatsApp (messaggio)</button>
+      <button class="btn green" onclick="invioCondividi()">📱 Condividi PDF (WhatsApp, Mail…)</button>
+      <button class="btn gray" onclick="invioMailto()">✉️ Apri nel programma di posta</button>
+      <button class="btn gray" onclick="invioScarica()">⬇ Scarica il PDF</button>
+      <button class="btn gray" onclick="chiudiModal()">Chiudi</button>
+    </div>
+    <p class="hint" id="i-esito">${puoEmail ? '' : '⚠️ "Email con PDF allegato" funziona dopo aver collegato Supabase (Backup e collegamento). '}Dal telefono usa <b>Condividi PDF</b> e scegli WhatsApp: arriva il PDF della ricevuta. Dal computer, WhatsApp manda solo il messaggio: il PDF scaricalo e trascinalo nella chat.</p>`;
+  document.getElementById('modal-bg').classList.add('open');
+}
+function esitoInvio(t, ok){ const el = document.getElementById('i-esito'); if(el) el.innerHTML = '<span class="' + (ok ? 'pos' : 'neg') + '">' + t + '</span>'; }
+function salvaContattiInvio(){
+  const mail = val('i-mail').trim(), tel = val('i-tel').trim(), c = S.contratto;
+  if((mail && mail !== c.emailInquilino) || (tel && tel !== c.telInquilino)){ c.emailInquilino = mail || c.emailInquilino; c.telInquilino = tel || c.telInquilino; }
+}
+async function pdfBlob(){ const d = await invio.creaPDF(); return d.output('blob'); }
+async function invioEmailPDF(){
+  const to = val('i-mail').trim();
+  if(!to){ alert("Inserisci l'email di " + nomeInq() + '.'); return; }
+  if(!cloudAttivo()){ alert('Collega prima Supabase in "Backup e collegamento".'); return; }
+  esitoInvio('⏳ Preparo il PDF e invio…', true);
+  try{
+    const d = await invio.creaPDF();
+    const body = { to, toName: S.contratto.inquilino || '', subject: val('i-ogg'), message: val('i-testo'),
+      pdfBase64: d.output('datauristring').split(',')[1], pdfFileName: invio.nomeFile };
+    if(cloud.mail){ body.smtpEmail = cloud.mail; body.smtpPassword = cloud.mailPass || ''; }
+    const r = await fetch(cloud.url.replace(/\/$/,'') + '/functions/v1/invio-ricevuta', { method:'POST', headers: hdr(), body: JSON.stringify(body) });
+    let data = {}; try{ data = await r.json(); }catch(e){}
+    if(!r.ok || !data.ok) throw new Error(data.errore || data.error || ('errore ' + r.status));
+    salvaContattiInvio(); invio.registra('email'); chiudiModal(); toast('Email inviata a ' + to + ' ✓');
+  }catch(e){
+    console.error(e);
+    esitoInvio('❌ Invio non riuscito: ' + esc(e.message) + '. Controlla email e password in "Backup e collegamento" (le stesse del PMS).', false);
+  }
+}
+function invioWhatsApp(){
+  const n = telWA(val('i-tel'));
+  window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(val('i-testo')), '_blank');
+  salvaContattiInvio(); invio.registra('whatsapp');
+}
+async function invioCondividi(){
+  try{
+    const file = new File([await pdfBlob()], invio.nomeFile, { type:'application/pdf' });
+    if(navigator.canShare && navigator.canShare({ files:[file] })){
+      await navigator.share({ files:[file], title: val('i-ogg'), text: val('i-testo') });
+      salvaContattiInvio(); invio.registra('condivisione');
+    } else {
+      esitoInvio('Questo dispositivo non permette di condividere file da qui (succede su molti computer). Scarico il PDF: allegalo a mano in WhatsApp o nella mail.', false);
+      scarica(file, invio.nomeFile, 'application/pdf');
+    }
+  }catch(e){ if(e.name !== 'AbortError') esitoInvio('❌ ' + esc(e.message), false); }
+}
+function invioMailto(){
+  window.location.href = 'mailto:' + encodeURIComponent(val('i-mail').trim()) + '?subject=' + encodeURIComponent(val('i-ogg')) + '&body=' + encodeURIComponent(val('i-testo'));
+  salvaContattiInvio(); invio.registra('mail');
+}
+async function invioScarica(){
+  try{ scarica(await pdfBlob(), invio.nomeFile, 'application/pdf'); }catch(e){ esitoInvio('❌ ' + esc(e.message), false); }
+}
+function salvaEmail(){
+  cloud = Object.assign({}, cloud, { mail: val('s-mail').trim(), mailPass: val('s-mailpass'), firma: val('s-firma').trim() });
+  localStorage.setItem(LS_CLOUD, JSON.stringify(cloud)); toast('Impostazioni email salvate ✓');
+}
+function esportaCollegamento(){
+  if(!cloudAttivo()){ alert('Prima collega Supabase.'); return; }
+  scarica(JSON.stringify({ tipo:'casa-affitto-collegamento', url: cloud.url, key: cloud.key, mail: cloud.mail || '', firma: cloud.firma || '' }, null, 2), 'collegamento-casa-affitto.json', 'application/json');
+}
+function importaCollegamento(inp){
+  const f = inp.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try{
+      const d = JSON.parse(r.result);
+      if(d.tipo !== 'casa-affitto-collegamento' || !d.url || !d.key) throw new Error('Non è un file di collegamento di questo programma.');
+      cloud = Object.assign({}, cloud, { url: d.url, key: d.key, mail: d.mail || cloud.mail, firma: d.firma || cloud.firma });
+      localStorage.setItem(LS_CLOUD, JSON.stringify(cloud));
+      renderTutto(); sincronizza(false).then(verificaCloud);
+      toast('Collegamento importato ✓ — la password email va reinserita');
+    }catch(e){ alert(e.message); }
+    inp.value = '';
+  };
+  r.readAsText(f);
 }
 
 /* ===================== AGGIORNA APP ===================== */
