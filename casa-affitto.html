@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casa in Affitto — Gestione pagamenti</title>
+<style>
+:root{
+  --bg:#f4f6f9; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb;
+  --side:#1e293b; --side2:#334155; --accent:#2563eb; --green:#16a34a; --red:#dc2626;
+  --amber:#d97706; --greenbg:#dcfce7; --redbg:#fee2e2; --amberbg:#fef3c7; --bluebg:#dbeafe;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+.app{display:flex;min-height:100vh}
+.sidebar{width:230px;background:var(--side);color:#e2e8f0;display:flex;flex-direction:column;position:fixed;top:0;bottom:0;left:0}
+.sidebar h1{font-size:17px;margin:0;padding:20px 18px 4px}
+.sidebar .sub{font-size:12px;color:#94a3b8;padding:0 18px 16px;border-bottom:1px solid var(--side2)}
+.nav{flex:1;padding:10px 0;overflow:auto}
+.nav a{display:block;padding:10px 18px;color:#cbd5e1;text-decoration:none;cursor:pointer;border-left:3px solid transparent}
+.nav a:hover{background:var(--side2);color:#fff}
+.nav a.active{background:var(--side2);color:#fff;border-left-color:#60a5fa}
+.side-foot{padding:12px 18px;font-size:11px;color:#94a3b8;border-top:1px solid var(--side2)}
+.side-foot .sync{display:block;margin-bottom:4px}
+.main{margin-left:230px;flex:1;padding:24px 28px;max-width:1300px}
+.page{display:none}.page.active{display:block}
+.page-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.page-head h2{margin:0;font-size:22px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px}
+.card{background:var(--card);border-radius:10px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.06);border:1px solid var(--line)}
+.card .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.card .val{font-size:24px;font-weight:700;margin-top:6px}
+.card .note{font-size:12px;color:var(--muted);margin-top:4px}
+.box{background:var(--card);border-radius:10px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.06);border:1px solid var(--line);margin-bottom:18px}
+.box h3{margin:0 0 12px;font-size:16px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.pos{color:var(--green)}.neg{color:var(--red)}.warn{color:var(--amber)}
+.btn{border:none;border-radius:7px;padding:8px 14px;font-size:14px;cursor:pointer;background:var(--accent);color:#fff;font-weight:600}
+.btn:hover{filter:brightness(1.08)}
+.btn.green{background:var(--green)}.btn.red{background:var(--red)}.btn.gray{background:#e5e7eb;color:#111}
+.btn.sm{padding:4px 9px;font-size:12px;font-weight:500}
+.btn.ghost{background:transparent;color:var(--accent);padding:4px 6px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:600;background:#f9fafb}
+td.num,th.num{text-align:right;white-space:nowrap}
+tr:hover td{background:#fafbfc}
+tfoot td{font-weight:700;background:#f9fafb}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:600;white-space:nowrap}
+.b-green{background:var(--greenbg);color:#166534}.b-red{background:var(--redbg);color:#991b1b}
+.b-amber{background:var(--amberbg);color:#92400e}.b-blue{background:var(--bluebg);color:#1e40af}.b-gray{background:#f3f4f6;color:#4b5563}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+select,input,textarea{font:inherit;padding:7px 9px;border:1px solid #d1d5db;border-radius:7px;background:#fff;color:inherit}
+textarea{width:100%;min-height:70px;resize:vertical}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form .full{grid-column:1/-1}
+.fg{display:flex;flex-direction:column;gap:4px}
+.fg label{font-size:12px;font-weight:600;color:#374151}
+.fg input,.fg select{width:100%}
+.check{display:flex;align-items:center;gap:8px;font-size:14px}
+.check input{width:auto}
+.seg{display:flex;gap:0;border:1px solid #d1d5db;border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:none;background:#fff;padding:9px;cursor:pointer;font-weight:600;font-size:14px}
+.seg button.on-in{background:var(--green);color:#fff}
+.seg button.on-out{background:var(--red);color:#fff}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.month{border-radius:10px;padding:14px;border:2px solid var(--line);background:#fff}
+.month .mn{font-weight:700;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+.month .amt{margin:8px 0;font-size:13px;color:var(--muted)}
+.month.pagato{border-color:#86efac;background:#f0fdf4}
+.month.parziale{border-color:#fcd34d;background:#fffbeb}
+.month.arretrato{border-color:#fca5a5;background:#fef2f2}
+.month.futuro{opacity:.75}
+.month.fuori{opacity:.45;background:#f9fafb}
+.month .acts{display:flex;gap:6px;flex-wrap:wrap}
+.bars{display:flex;align-items:flex-end;gap:8px;height:170px;padding-top:10px}
+.bars .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
+.bars .pair{display:flex;gap:2px;align-items:flex-end;height:100%;width:100%;justify-content:center}
+.bars .bar{width:42%;border-radius:3px 3px 0 0;min-height:1px}
+.bars .bin{background:#4ade80}.bars .bout{background:#f87171}
+.bars .ml{font-size:11px;color:var(--muted)}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.legend .lin::before{background:#4ade80}.legend .lout::before{background:#f87171}
+.hbar{height:8px;background:#f1f5f9;border-radius:4px;overflow:hidden;margin-top:4px}
+.hbar div{height:100%;border-radius:4px}
+.list-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.list-item:last-child{border-bottom:none}
+.list-item .t{font-weight:600}.list-item .s{font-size:12px;color:var(--muted)}
+.empty{color:var(--muted);font-style:italic;padding:10px 0}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;align-items:flex-start;justify-content:center;padding:40px 16px;z-index:50;overflow:auto}
+.modal-bg.open{display:flex}
+.modal{background:#fff;border-radius:12px;width:100%;max-width:620px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.modal h3{margin:0 0 16px;font-size:18px}
+.modal .foot{display:flex;justify-content:space-between;gap:10px;margin-top:20px}
+.toast{position:fixed;bottom:20px;right:20px;background:#111827;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .3s;z-index:99;pointer-events:none}
+.toast.show{opacity:1}
+.hint{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5}
+.sec-title{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;margin:18px 0 8px;grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px}
+.tablewrap{overflow-x:auto}
+@media (max-width:860px){
+  .sidebar{position:static;width:100%;flex-direction:column}
+  .nav{display:flex;overflow-x:auto;padding:0}
+  .nav a{white-space:nowrap;border-left:none;border-bottom:3px solid transparent}
+  .nav a.active{border-bottom-color:#60a5fa}
+  .side-foot{display:none}
+  .app{flex-direction:column}
+  .main{margin-left:0;padding:16px}
+  .grid2,.form{grid-template-columns:1fr}
+}
+@media print{
+  .sidebar,.filters,.btn,.no-print{display:none!important}
+  .main{margin:0;padding:0}
+  .box,.card{box-shadow:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <h1 id="side-title">🏠 Casa in affitto</h1>
+    <div class="sub" id="side-sub">Gestione pagamenti</div>
+    <nav class="nav">
+      <a data-page="dashboard" class="active">📊 Riepilogo</a>
+      <a data-page="movimenti">💶 Entrate e uscite</a>
+      <a data-page="affitti">🗓️ Affitti</a>
+      <a data-page="bollette">💡 Bollette</a>
+      <a data-page="report">📈 Resoconto annuale</a>
+      <a data-page="contratto">📄 Contratto e utenze</a>
+      <a data-page="impostazioni">⚙️ Backup e collegamento</a>
+    </nav>
+    <div class="side-foot">
+      <span class="sync" id="sync-status">💾 Salvato solo su questo computer</span>
+      <span id="app-build-tag">Build 10/12/2026 · 16:52</span>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <!-- RIEPILOGO -->
+    <section class="page active" id="page-dashboard">
+      <div class="page-head">
+        <h2>Riepilogo</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <select id="dash-anno"></select>
+          <button class="btn green" onclick="nuovoMovimento('entrata')">+ Entrata</button>
+          <button class="btn red" onclick="nuovoMovimento('uscita')">+ Uscita</button>
+        </div>
+      </div>
+      <div class="cards" id="dash-cards"></div>
+      <div class="grid2">
+        <div class="box"><h3>⏰ Da pagare e scadenze</h3><div id="dash-scadenze"></div></div>
+        <div class="box"><h3>🔁 Conto bollette con <span class="nome-inq">l'inquilino</span></h3><div id="dash-rimborsi"></div></div>
+      </div>
+      <div class="box">
+        <h3>Andamento mese per mese</h3>
+        <div class="bars" id="dash-bars"></div>
+        <div class="legend"><span class="lin">Entrate</span><span class="lout">Uscite</span></div>
+      </div>
+      <div class="box"><h3>Ultimi movimenti</h3><div class="tablewrap" id="dash-ultimi"></div></div>
+    </section>
+
+    <!-- MOVIMENTI -->
+    <section class="page" id="page-movimenti">
+      <div class="page-head">
+        <h2>Entrate e uscite</h2>
+        <div style="display:flex;gap:8px">
+          <button class="btn gray" onclick="esportaCSV()">⬇ Esporta Excel</button>
+          <button class="btn green" onclick="nuovoMovimento('entrata')">+ Entrata</button>
+          <button class="btn red" onclick="nuovoMovimento('uscita')">+ Uscita</button>
+        </div>
+      </div>
+      <div class="filters">
+        <select id="f-anno"></select>
+        <select id="f-tipo"><option value="">Entrate e uscite</option><option value="entrata">Solo entrate</option><option value="uscita">Solo uscite</option></select>
+        <select id="f-cat"><option value="">Tutte le voci</option></select>
+        <select id="f-stato"><option value="">Pagati e da pagare</option><option value="pagato">Solo pagati</option><option value="da_pagare">Solo da pagare</option></select>
+        <input id="f-cerca" placeholder="🔍 Cerca…" style="min-width:180px">
+      </div>
+      <div class="box tablewrap" id="mov-tabella"></div>
+    </section>
+
+    <!-- AFFITTI -->
+    <section class="page" id="page-affitti">
+      <div class="page-head">
+        <h2>Affitti</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn green" onclick="registraVersamento()">+ Registra versamento</button>
+          <button class="btn gray sm" onclick="cambiaAnnoAffitti(-1)">◀</button>
+          <strong id="aff-anno-lbl" style="font-size:16px"></strong>
+          <button class="btn gray sm" onclick="cambiaAnnoAffitti(1)">▶</button>
+        </div>
+      </div>
+      <div class="cards" id="aff-cards"></div>
+      <div class="months" id="aff-mesi"></div>
+      <p class="hint">"+ Registra versamento" parte dal primo mese non ancora pagato e copre il numero di mesi impostato nel contratto (es. 2000 € = 5 mesi). Un versamento su più mesi viene diviso in parti uguali. Dopo il pagamento puoi stampare la ricevuta.</p>
+    </section>
+
+    <!-- BOLLETTE -->
+    <section class="page" id="page-bollette">
+      <div class="page-head">
+        <h2>Bollette</h2>
+        <button class="btn red" onclick="nuovaBolletta()">+ Nuova bolletta</button>
+      </div>
+      <div class="filters">
+        <select id="b-anno"></select>
+        <select id="b-tipo"><option value="">Tutte le utenze</option></select>
+        <select id="b-stato"><option value="">Pagate e da pagare</option><option value="pagato">Solo pagate</option><option value="da_pagare">Solo da pagare</option></select>
+      </div>
+      <div class="cards" id="bol-cards"></div>
+      <div class="box">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <h3 style="margin:0">🔁 Conto bollette con <span class="nome-inq">l'inquilino</span></h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn green sm" onclick="versamentoInquilino()">+ <span class="nome-inq">L'inquilino</span> mi dà soldi</button>
+            <button class="btn red sm" onclick="restituzioneInquilino()">+ Restituisco soldi a <span class="nome-inq">l'inquilino</span></button>
+          </div>
+        </div>
+        <div id="bol-conto"></div>
+      </div>
+      <div class="box tablewrap" id="bol-tabella"></div>
+    </section>
+
+    <!-- REPORT -->
+    <section class="page" id="page-report">
+      <div class="page-head">
+        <h2>Resoconto annuale</h2>
+        <div style="display:flex;gap:8px">
+          <select id="r-anno"></select>
+          <button class="btn gray" onclick="window.print()">🖨 Stampa</button>
+        </div>
+      </div>
+      <div class="cards" id="rep-cards"></div>
+      <div class="grid2">
+        <div class="box"><h3>Entrate per voce</h3><div id="rep-entrate"></div></div>
+        <div class="box"><h3>Uscite per voce</h3><div id="rep-uscite"></div></div>
+      </div>
+      <div class="box tablewrap"><h3>Mese per mese</h3><div id="rep-mesi"></div></div>
+    </section>
+
+    <!-- CONTRATTO -->
+    <section class="page" id="page-contratto">
+      <div class="page-head"><h2>Contratto e utenze</h2><button class="btn" onclick="salvaContratto()">💾 Salva</button></div>
+      <div class="box">
+        <div class="form">
+          <div class="sec-title" style="border:none;margin-top:0;padding-top:0">La casa</div>
+          <div class="fg"><label>Nome della casa</label><input id="c-nomeCasa" placeholder="Es. Casa della nonna"></div>
+          <div class="fg"><label>Indirizzo</label><input id="c-indirizzo"></div>
+          <div class="fg"><label>Proprietario (chi riceve l'affitto)</label><input id="c-proprietario"></div>
+          <div class="fg"><label>Codice fiscale proprietario (per le ricevute)</label><input id="c-cfProprietario"></div>
+
+          <div class="sec-title">L'inquilino</div>
+          <div class="fg"><label>Nome inquilino</label><input id="c-inquilino"></div>
+          <div class="fg"><label>Codice fiscale inquilino</label><input id="c-cfInquilino"></div>
+          <div class="fg"><label>Telefono</label><input id="c-telInquilino"></div>
+          <div class="fg"><label>Email</label><input id="c-emailInquilino"></div>
+
+          <div class="sec-title">Il contratto</div>
+          <div class="fg"><label>Affitto mensile (€)</label><input id="c-canone" type="number" step="0.01" min="0"></div>
+          <div class="fg"><label>Giorno del mese entro cui pagare</label><input id="c-giornoScadenza" type="number" min="1" max="31"></div>
+          <div class="fg"><label>Ogni versamento copre quanti mesi?</label><input id="c-mesiPerVersamento" type="number" min="1" max="24" placeholder="Es. 5"></div>
+          <div class="fg"><label>&nbsp;</label><div class="hint" id="c-versamento-hint" style="margin:0"></div></div>
+          <div class="fg"><label>Inizio contratto</label><input id="c-inizio" type="date"></div>
+          <div class="fg"><label>Fine contratto (se c'è)</label><input id="c-fine" type="date"></div>
+          <div class="fg"><label>Tipo di contratto</label><input id="c-tipoContratto" placeholder="Es. 4+4, 3+2, comodato…"></div>
+          <div class="fg"><label>Deposito cauzionale (€)</label><input id="c-deposito" type="number" step="0.01" min="0"></div>
+          <div class="fg full"><label>Note sul contratto</label><textarea id="c-note" placeholder="Registrazione, cedolare secca, accordi su bollette…"></textarea></div>
+
+          <div class="sec-title">Utenze (codici da avere a portata di mano)</div>
+          <div class="full tablewrap" id="c-utenze"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- IMPOSTAZIONI -->
+    <section class="page" id="page-impostazioni">
+      <div class="page-head"><h2>Backup e collegamento</h2></div>
+      <div class="box">
+        <h3>💾 Copia di sicurezza</h3>
+        <p class="hint">Scarica un file con tutti i dati. Se cambi computer o qualcosa va storto, lo ricarichi con "Ripristina".</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button class="btn" onclick="esportaBackup()">⬇ Scarica copia di sicurezza</button>
+          <label class="btn gray" style="display:inline-block">⬆ Ripristina da file<input type="file" accept=".json" style="display:none" onchange="importaBackup(this)"></label>
+        </div>
+      </div>
+      <div class="box">
+        <h3>☁️ Collegamento a Supabase (facoltativo)</h3>
+        <p class="hint">Serve per vedere gli stessi dati da più computer o dal telefono, e per non perderli mai. Puoi usare il progetto Supabase che hai già per Greta's House: questo programma usa una sua tabella a parte (<b>casa_affitto</b>) e non tocca nient'altro.</p>
+        <div class="form" style="margin-top:12px">
+          <div class="fg full"><label>Supabase URL</label><input id="s-url" placeholder="https://xxxxxxxx.supabase.co"></div>
+          <div class="fg full"><label>Supabase Key (anon public)</label><input id="s-key" placeholder="eyJhbGci…"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+          <button class="btn" onclick="salvaCloud()">🔗 Collega e salva</button>
+          <button class="btn gray" onclick="verificaCloud()">🔍 Verifica connessione</button>
+          <button class="btn gray" onclick="scollegaCloud()">Scollega</button>
+        </div>
+        <div id="s-esito" class="hint"></div>
+      </div>
+      <div class="box">
+        <h3>🗑 Zona pericolosa</h3>
+        <p class="hint">Cancella tutti i movimenti da questo programma (contratto e utenze restano). Fai prima una copia di sicurezza.</p>
+        <button class="btn red" style="margin-top:8px" onclick="cancellaTutto()">Cancella tutti i movimenti</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- MODALE -->
+<div class="modal-bg" id="modal-bg" onclick="if(event.target===this)chiudiModal()">
+  <div class="modal" id="modal"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===================== DATI ===================== */
+const LS_KEY = 'casaAffitto_stato_v1';
+const LS_CLOUD = 'casaAffitto_cloud_v1';      // tenuto a parte: non viene mai sovrascritto dai dati online
+const TABELLA = 'casa_affitto';
+
+const CAT_ENTRATE = ['Affitto','Rimborso bollette','Acconto bollette','Deposito cauzionale','Altra entrata'];
+const CAT_CONTO_IN  = ['Rimborso bollette','Acconto bollette'];          // soldi che l'inquilino mi dà per le bollette
+const CAT_CONTO_OUT = ["Restituzione all'inquilino"];                    // soldi che io do all'inquilino
+const CAT_USCITE  = ['Luce','Gas','Acqua','TARI (rifiuti)','Internet/Telefono','Condominio','IMU','Tasse e imposte','Assicurazione','Manutenzione',"Restituzione all'inquilino",'Altra uscita'];
+const BOLLETTE    = ['Luce','Gas','Acqua','TARI (rifiuti)','Internet/Telefono'];
+const METODI      = ['Bonifico','Contanti','Carta','Domiciliazione bancaria','PayPal','Assegno','Altro'];
+const MESI        = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+const MESI_BREVI  = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
+
+function statoIniziale(){
+  return {
+    contratto:{ nomeCasa:'Casa della nonna', indirizzo:'', proprietario:'Gian', cfProprietario:'',
+      inquilino:'Tommaso', cfInquilino:'', telInquilino:'', emailInquilino:'',
+      canone:0, giornoScadenza:5, mesiPerVersamento:1, inizio:'', fine:'', tipoContratto:'', deposito:0, note:'' },
+    utenze: BOLLETTE.map(t => ({ tipo:t, fornitore:'', codice:'', intestatario:'', note:'' })),
+    movimenti: [],
+    updatedAt: ''
+  };
+}
+let S = statoIniziale();
+let cloud = {};
+
+function carica(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw){ S = unisci(JSON.parse(raw)); }
+  }catch(e){ console.error(e); }
+  try{ cloud = JSON.parse(localStorage.getItem(LS_CLOUD) || '{}'); }catch(e){ cloud = {}; }
+}
+function unisci(d){
+  const base = statoIniziale();
+  const out = Object.assign(base, d || {});
+  out.contratto = Object.assign(statoIniziale().contratto, (d && d.contratto) || {});
+  if(!Array.isArray(out.movimenti)) out.movimenti = [];
+  if(!Array.isArray(out.utenze) || !out.utenze.length) out.utenze = statoIniziale().utenze;
+  return out;
+}
+function salva(msg){
+  S.updatedAt = new Date().toISOString();
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(S)); }catch(e){ alert('Errore nel salvataggio locale: ' + e.message); }
+  inviaCloud();
+  renderTutto();
+  if(msg) toast(msg);
+}
+
+/* ===================== SUPABASE (facoltativo) ===================== */
+function cloudAttivo(){ return !!(cloud.url && cloud.key); }
+function hdr(extra){ return Object.assign({ apikey: cloud.key, Authorization: 'Bearer ' + cloud.key, 'Content-Type':'application/json' }, extra || {}); }
+function setSync(t){ document.getElementById('sync-status').textContent = t; }
+
+let codaInvio = Promise.resolve();
+function inviaCloud(){
+  if(!cloudAttivo()) { setSync('💾 Salvato solo su questo computer'); return; }
+  const corpo = JSON.stringify([{ id:'stato', data:S, updated_at:S.updatedAt }]);
+  setSync('⏳ Salvataggio online…');
+  codaInvio = codaInvio.then(() =>
+    fetch(cloud.url.replace(/\/$/,'') + '/rest/v1/' + TABELLA, {
+      method:'POST', keepalive:true,
+      headers: hdr({ Prefer:'resolution=merge-duplicates,return=minimal' }), body: corpo
+    }).then(r => {
+      if(!r.ok) return r.text().then(t => { throw new Error(r.status + ' ' + t); });
+      setSync('☁️ Salvato online · ' + new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}));
+    }).catch(e => { console.error(e); setSync('⚠️ Non salvato online (solo su questo computer)'); })
+  );
+}
+async function leggiCloud(){
+  const r = await fetch(cloud.url.replace(/\/$/,'') + '/rest/v1/' + TABELLA + '?id=eq.stato&select=data,updated_at', { headers: hdr() });
+  if(!r.ok) throw new Error(r.status + ' ' + (await r.text()));
+  const rows = await r.json();
+  return rows[0] || null;
+}
+async function sincronizza(silenzioso){
+  if(!cloudAttivo()) return;
+  try{
+    setSync('⏳ Controllo dati online…');
+    const riga = await leggiCloud();
+    if(!riga){
+      // online vuoto: se qui ci sono dati, li carico online
+      if(S.movimenti.length || S.updatedAt) inviaCloud(); else setSync('☁️ Collegato (nessun dato ancora)');
+      return;
+    }
+    const online = riga.data || {};
+    if(!S.updatedAt || (online.updatedAt && online.updatedAt > S.updatedAt)){
+      S = unisci(online);
+      localStorage.setItem(LS_KEY, JSON.stringify(S));
+      renderTutto();
+      if(!silenzioso) toast('Dati aggiornati da online');
+      setSync('☁️ Aggiornato da online');
+    } else if(online.updatedAt !== S.updatedAt){
+      inviaCloud();
+    } else {
+      setSync('☁️ Allineato online');
+    }
+  }catch(e){ console.error(e); setSync('⚠️ Collegamento online non riuscito'); }
+}
+function salvaCloud(){
+  cloud = { url: val('s-url').trim(), key: val('s-key').trim() };
+  localStorage.setItem(LS_CLOUD, JSON.stringify(cloud));
+  document.getElementById('s-esito').textContent = 'Collegamento salvato. Controllo i dati…';
+  sincronizza(false).then(verificaCloud);
+}
+async function verificaCloud(){
+  const el = document.getElementById('s-esito');
+  if(!cloudAttivo()){ el.innerHTML = '⚪ Nessun collegamento impostato.'; return; }
+  try{
+    await leggiCloud();
+    el.innerHTML = '<span class="pos">✅ Collegamento riuscito: la tabella <b>casa_affitto</b> risponde.</span>';
+  }catch(e){
+    el.innerHTML = '<span class="neg">❌ Non riesco a collegarmi. Controlla URL e Key, e di aver creato la tabella con lo script SQL.<br><small>' + esc(e.message) + '</small></span>';
+  }
+}
+function scollegaCloud(){
+  if(!confirm('Scollegare Supabase da questo computer? I dati restano sia qui che online.')) return;
+  cloud = {}; localStorage.removeItem(LS_CLOUD);
+  setVal('s-url',''); setVal('s-key','');
+  setSync('💾 Salvato solo su questo computer');
+  document.getElementById('s-esito').textContent = 'Scollegato.';
+}
+
+/* ===================== UTILITÀ ===================== */
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function eur(n){ return (Number(n)||0).toLocaleString('it-IT',{style:'currency',currency:'EUR',useGrouping:'always'}); }
+function fData(iso){ if(!iso) return '—'; const [y,m,d] = iso.split('-'); return d + '/' + m + '/' + y; }
+function oggiISO(){ const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+function meseCorrente(){ return oggiISO().slice(0,7); }
+function nomeMese(ym){ if(!ym) return ''; const [y,m] = ym.split('-'); return MESI[+m-1] + ' ' + y; }
+function val(id){ return document.getElementById(id).value; }
+function setVal(id,v){ document.getElementById(id).value = v == null ? '' : v; }
+function toast(t){ const el = document.getElementById('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2200); }
+function annoDi(m){ return (m.data || '').slice(0,4); }
+function anniPresenti(){
+  const set = new Set(S.movimenti.map(annoDi).filter(Boolean));
+  set.add(String(new Date().getFullYear()));
+  return [...set].sort().reverse();
+}
+function riempiAnni(id, conTutti){
+  const el = document.getElementById(id), prec = el.value;
+  el.innerHTML = (conTutti ? '<option value="">Tutti gli anni</option>' : '') + anniPresenti().map(a => '<option>' + a + '</option>').join('');
+  if(prec !== '' && [...el.options].some(o => o.value === prec)) el.value = prec;
+  else if(!conTutti || prec === undefined) el.value = String(new Date().getFullYear());
+}
+function eBolletta(m){ return m.tipo === 'uscita' && BOLLETTE.includes(m.categoria); }
+// Conta "in cassa" solo ciò che è davvero passato dalle mie tasche: le bollette pagate dall'inquilino non sono mie uscite
+function pagataDaInq(m){ return m.tipo === 'uscita' && m.pagataDa === 'inquilino'; }
+function pagati(lista){ return lista.filter(m => m.stato !== 'da_pagare' && !pagataDaInq(m)); }
+function nomeInq(){ return S.contratto.inquilino || "l'inquilino"; }
+function addMesi(ym, k){ let [y,m] = ym.split('-').map(Number); m += k; while(m > 12){ m -= 12; y++; } while(m < 1){ m += 12; y--; } return y + '-' + String(m).padStart(2,'0'); }
+function nMesi(m){ return Math.max(1, parseInt(m.mesiCoperti) || 1); }
+function periodoAffitto(m){
+  if(!m.meseRif) return '';
+  const n = nMesi(m);
+  return n === 1 ? nomeMese(m.meseRif) : nomeMese(m.meseRif) + ' → ' + nomeMese(addMesi(m.meseRif, n-1)) + ' (' + n + ' mesi)';
+}
+function copreMese(m, ym){ return m.meseRif && ym >= m.meseRif && ym <= addMesi(m.meseRif, nMesi(m)-1); }
+function versamentiAffitto(){ return S.movimenti.filter(m => m.tipo === 'entrata' && m.categoria === 'Affitto' && m.stato !== 'da_pagare'); }
+function somma(lista){ return lista.reduce((a,m) => a + (Number(m.importo)||0), 0); }
+
+/* ===================== AFFITTI: calcoli ===================== */
+function mesiDovuti(finoA){
+  // Mesi in cui l'affitto era dovuto, dall'inizio contratto fino a "finoA" (yyyy-mm)
+  const c = S.contratto;
+  if(!(Number(c.canone) > 0) || !c.inizio) return [];
+  const out = [];
+  let [y,m] = c.inizio.slice(0,7).split('-').map(Number);
+  const fine = c.fine ? c.fine.slice(0,7) : null;
+  for(let i = 0; i < 600; i++){
+    const ym = y + '-' + String(m).padStart(2,'0');
+    if(ym > finoA) break;
+    if(fine && ym > fine) break;
+    out.push(ym);
+    m++; if(m > 12){ m = 1; y++; }
+  }
+  return out;
+}
+function pagatoPerMese(ym){
+  return versamentiAffitto().filter(m => copreMese(m, ym)).reduce((a,m) => a + (Number(m.importo)||0) / nMesi(m), 0);
+}
+// Primo mese (dall'inizio del contratto) non ancora pagato per intero
+function primoMeseScoperto(){
+  const c = S.contratto, can = Number(c.canone) || 0;
+  if(!(can > 0) || !c.inizio) return null;
+  const fine = c.fine ? c.fine.slice(0,7) : null;
+  let ym = c.inizio.slice(0,7);
+  for(let i = 0; i < 600; i++){
+    if(fine && ym > fine) return null;
+    if(pagatoPerMese(ym) < can - 0.004) return ym;
+    ym = addMesi(ym, 1);
+  }
+  return null;
+}
+function meseScaduto(ym){
+  const mc = meseCorrente();
+  if(ym < mc) return true;
+  if(ym > mc) return false;
+  return new Date().getDate() > (Number(S.contratto.giornoScadenza) || 1);
+}
+function arretrati(){
+  const c = Number(S.contratto.canone) || 0;
+  return mesiDovuti(meseCorrente()).filter(meseScaduto)
+    .map(ym => ({ ym, manca: Math.max(0, c - pagatoPerMese(ym)) }))
+    .filter(x => x.manca > 0.004);
+}
+function statoMese(ym){
+  const c = S.contratto, can = Number(c.canone) || 0;
+  const inizio = c.inizio ? c.inizio.slice(0,7) : null, fine = c.fine ? c.fine.slice(0,7) : null;
+  const pag = pagatoPerMese(ym);
+  if((inizio && ym < inizio) || (fine && ym > fine)) return { s: pag > 0 ? 'pagato' : 'fuori', pag, can };
+  if(can > 0 && pag >= can - 0.004) return { s:'pagato', pag, can };
+  if(pag > 0) return { s: meseScaduto(ym) ? 'parziale' : 'parziale', pag, can };
+  if(!meseScaduto(ym)) return { s:'futuro', pag, can };
+  return { s: can > 0 && inizio ? 'arretrato' : 'futuro', pag, can };
+}
+
+/* ===================== NAVIGAZIONE ===================== */
+let paginaAttiva = 'dashboard';
+document.querySelectorAll('.nav a').forEach(a => a.addEventListener('click', () => vaiA(a.dataset.page)));
+function vaiA(p){
+  paginaAttiva = p;
+  document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.page === p));
+  document.querySelectorAll('.page').forEach(s => s.classList.toggle('active', s.id === 'page-' + p));
+  renderTutto();
+  window.scrollTo(0,0);
+}
+
+/* ===================== RENDER ===================== */
+function renderTutto(){
+  const c = S.contratto;
+  document.getElementById('side-title').textContent = '🏠 ' + (c.nomeCasa || 'Casa in affitto');
+  document.getElementById('side-sub').textContent = c.inquilino ? 'Inquilino: ' + c.inquilino : 'Gestione pagamenti';
+  document.querySelectorAll('.nome-inq').forEach(el => el.textContent = nomeInq());
+  ['dash-anno','r-anno','b-anno'].forEach(id => riempiAnni(id, false));
+  riempiAnni('f-anno', true);
+  renderDashboard(); renderMovimenti(); renderAffitti(); renderBollette(); renderReport();
+  if(paginaAttiva === 'contratto') renderContratto();
+  if(paginaAttiva === 'impostazioni'){ setVal('s-url', cloud.url || ''); setVal('s-key', cloud.key || ''); }
+}
+
+function renderDashboard(){
+  const anno = val('dash-anno');
+  const mAnno = pagati(S.movimenti.filter(m => annoDi(m) === anno));
+  const ent = somma(mAnno.filter(m => m.tipo === 'entrata'));
+  const usc = somma(mAnno.filter(m => m.tipo === 'uscita'));
+  const arr = arretrati(), totArr = arr.reduce((a,x) => a + x.manca, 0);
+  const daPagare = S.movimenti.filter(m => m.tipo === 'uscita' && m.stato === 'da_pagare');
+  const conto = contoInquilino();
+  const scop = primoMeseScoperto(), nv = Math.max(1, Number(S.contratto.mesiPerVersamento) || 1);
+  document.getElementById('dash-cards').innerHTML = `
+    <div class="card"><div class="lbl">Entrate ${anno}</div><div class="val pos">${eur(ent)}</div><div class="note">Solo importi già incassati</div></div>
+    <div class="card"><div class="lbl">Uscite ${anno}</div><div class="val neg">${eur(usc)}</div><div class="note">Solo importi già pagati</div></div>
+    <div class="card"><div class="lbl">Saldo ${anno}</div><div class="val ${ent-usc >= 0 ? 'pos' : 'neg'}">${eur(ent-usc)}</div><div class="note">Entrate meno uscite</div></div>
+    <div class="card"><div class="lbl">Affitti arretrati</div><div class="val ${totArr > 0 ? 'neg' : 'pos'}">${eur(totArr)}</div><div class="note">${!(Number(S.contratto.canone) > 0) || !S.contratto.inizio ? 'Imposta affitto e inizio contratto' : arr.length ? arr.length + ' mesi: ' + arr.map(x => MESI_BREVI[+x.ym.slice(5)-1] + ' ' + x.ym.slice(2,4)).join(', ') : 'Tutto in regola 👍'}</div></div>
+    <div class="card"><div class="lbl">Uscite da pagare</div><div class="val ${daPagare.length ? 'warn' : ''}">${eur(somma(daPagare))}</div><div class="note">${daPagare.length} voci in attesa</div></div>
+    <div class="card"><div class="lbl">Affitto pagato fino a</div><div class="val" style="font-size:20px">${scop ? (scop > (S.contratto.inizio||'').slice(0,7) ? nomeMese(addMesi(scop,-1)) : 'Nessun mese') : (Number(S.contratto.canone) > 0 && S.contratto.inizio ? 'Fine contratto' : '—')}</div>
+      <div class="note">${scop ? 'Prossimo versamento: ' + eur((Number(S.contratto.canone)||0) * nv) + ' entro il ' + String(S.contratto.giornoScadenza || 1).padStart(2,'0') + '/' + scop.slice(5) + '/' + scop.slice(0,4) : ''}</div></div>
+    <div class="card"><div class="lbl">Conto bollette ${esc(nomeInq())}</div><div class="val ${Math.abs(conto.saldo) < 0.005 ? 'pos' : 'warn'}">${eur(Math.abs(conto.saldo))}</div><div class="note">${testoSaldo(conto.saldo)}</div></div>`;
+
+  const oggi = oggiISO();
+  const sc = daPagare.slice().sort((a,b) => (a.scadenza || '9999').localeCompare(b.scadenza || '9999'));
+  document.getElementById('dash-scadenze').innerHTML = sc.length ? sc.slice(0,8).map(m => {
+    const scaduta = m.scadenza && m.scadenza < oggi;
+    return `<div class="list-item"><div><div class="t">${esc(m.categoria)}${m.descrizione ? ' · ' + esc(m.descrizione) : ''}</div>
+      <div class="s">${m.scadenza ? (scaduta ? '<span class="neg">Scaduta il ' : 'Scade il ') + fData(m.scadenza) + (scaduta ? '</span>' : '') : 'Senza scadenza'}</div></div>
+      <div style="display:flex;gap:6px;align-items:center"><strong>${eur(m.importo)}</strong><button class="btn green sm" onclick="segnaPagato('${m.id}')">✓ Pagata</button></div></div>`;
+  }).join('') + (sc.length > 8 ? `<div class="hint">…e altre ${sc.length - 8}</div>` : '') : '<div class="empty">Nessun pagamento in sospeso 🎉</div>';
+
+  document.getElementById('dash-rimborsi').innerHTML = `<div style="font-size:16px;margin-bottom:6px"><b class="${Math.abs(conto.saldo) < 0.005 ? 'pos' : 'warn'}">${testoSaldo(conto.saldo)}${Math.abs(conto.saldo) >= 0.005 ? ': ' + eur(Math.abs(conto.saldo)) : ''}</b></div>` +
+    (conto.voci.length ? conto.voci.slice(-5).reverse().map(rigaConto).join('') : '<div class="empty">Nessun movimento di bollette tra voi.</div>') +
+    `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn green sm" onclick="versamentoInquilino()">+ ${esc(nomeInq())} mi dà soldi</button><button class="btn red sm" onclick="restituzioneInquilino()">+ Restituisco soldi</button></div>`;
+
+  // barre
+  const perMese = Array.from({length:12}, (_,i) => {
+    const ym = anno + '-' + String(i+1).padStart(2,'0');
+    const lst = mAnno.filter(m => m.data.slice(0,7) === ym);
+    return { e: somma(lst.filter(m => m.tipo === 'entrata')), u: somma(lst.filter(m => m.tipo === 'uscita')) };
+  });
+  const max = Math.max(1, ...perMese.map(x => Math.max(x.e, x.u)));
+  document.getElementById('dash-bars').innerHTML = perMese.map((x,i) => `
+    <div class="col"><div class="pair">
+      <div class="bar bin" style="height:${x.e/max*100}%" title="Entrate ${MESI[i]}: ${eur(x.e)}"></div>
+      <div class="bar bout" style="height:${x.u/max*100}%" title="Uscite ${MESI[i]}: ${eur(x.u)}"></div>
+    </div><div class="ml">${MESI_BREVI[i]}</div></div>`).join('');
+
+  const ult = S.movimenti.slice().sort((a,b) => (b.data + b.creato).localeCompare(a.data + a.creato)).slice(0,8);
+  document.getElementById('dash-ultimi').innerHTML = ult.length ? tabellaMovimenti(ult, false)
+    : '<div class="empty">Ancora nessun movimento. Inizia da "Contratto e utenze" e poi registra il primo affitto.</div>';
+}
+
+function tabellaMovimenti(lista, conTotali){
+  let h = `<table><thead><tr><th>Data</th><th>Voce</th><th>Descrizione</th><th>Pagamento</th><th>Stato</th><th class="num">Importo</th><th class="no-print"></th></tr></thead><tbody>`;
+  lista.forEach(m => {
+    const segno = m.tipo === 'entrata' ? '+' : '−';
+    let stato = m.stato === 'da_pagare'
+      ? `<span class="badge b-amber">Da pagare${m.scadenza ? ' · ' + fData(m.scadenza) : ''}</span>`
+      : (pagataDaInq(m) ? `<span class="badge b-blue">Pagata da ${esc(nomeInq())}</span>` : `<span class="badge b-green">${m.tipo === 'entrata' ? 'Incassato' : 'Pagato'}</span>`);
+    if(eBolletta(m) && m.aCarico === 'inquilino') stato += ' <span class="badge b-gray">A carico di ' + esc(nomeInq()) + '</span>';
+    let desc = esc(m.descrizione || '');
+    if(m.categoria === 'Affitto' && m.meseRif) desc = '<b>' + periodoAffitto(m) + '</b>' + (desc ? ' · ' + desc : '');
+    h += `<tr><td>${fData(m.data)}</td><td>${esc(m.categoria)}</td><td>${desc}${m.note ? '<div class="hint" style="margin:0">' + esc(m.note) + '</div>' : ''}</td>
+      <td>${esc(m.metodo || '')}</td><td>${stato}</td>
+      <td class="num ${pagataDaInq(m) ? '' : (m.tipo === 'entrata' ? 'pos' : 'neg')}" ${pagataDaInq(m) ? 'style="color:#9ca3af" title="Pagata da ' + esc(nomeInq()) + ': non esce dalla tua cassa"' : ''}><b>${segno} ${eur(m.importo)}</b></td>
+      <td class="num no-print">${m.categoria === 'Affitto' && m.stato !== 'da_pagare' ? `<button class="btn ghost sm" title="Stampa ricevuta" onclick="stampaRicevuta('${m.id}')">🧾</button>` : ''}
+        <button class="btn ghost sm" title="Modifica" onclick="apriMovimento('${m.id}')">✏️</button>
+        <button class="btn ghost sm" title="Elimina" onclick="eliminaMovimento('${m.id}')">🗑</button></td></tr>`;
+  });
+  h += '</tbody>';
+  if(conTotali){
+    const p = pagati(lista), e = somma(p.filter(m => m.tipo === 'entrata')), u = somma(p.filter(m => m.tipo === 'uscita'));
+    const dp = somma(lista.filter(m => m.stato === 'da_pagare' && m.tipo === 'uscita'));
+    h += `<tfoot><tr><td colspan="5">Totale pagati: entrate <span class="pos">${eur(e)}</span> · uscite <span class="neg">${eur(u)}</span>${dp ? ' · ancora da pagare <span class="warn">' + eur(dp) + '</span>' : ''}</td>
+      <td class="num ${e-u >= 0 ? 'pos' : 'neg'}">${eur(e-u)}</td><td class="no-print"></td></tr></tfoot>`;
+  }
+  return h + '</table>';
+}
+
+function movimentiFiltrati(){
+  const anno = val('f-anno'), tipo = val('f-tipo'), cat = val('f-cat'), st = val('f-stato'), q = val('f-cerca').toLowerCase().trim();
+  return S.movimenti.filter(m =>
+    (!anno || annoDi(m) === anno) && (!tipo || m.tipo === tipo) && (!cat || m.categoria === cat) &&
+    (!st || (st === 'pagato' ? m.stato !== 'da_pagare' : m.stato === 'da_pagare')) &&
+    (!q || [m.categoria, m.descrizione, m.note, m.metodo, periodoAffitto(m)].join(' ').toLowerCase().includes(q))
+  ).sort((a,b) => (b.data + b.creato).localeCompare(a.data + a.creato));
+}
+function renderMovimenti(){
+  const sel = document.getElementById('f-cat'), prec = sel.value;
+  sel.innerHTML = '<option value="">Tutte le voci</option><optgroup label="Entrate">' + CAT_ENTRATE.map(c => '<option>' + c + '</option>').join('') +
+    '</optgroup><optgroup label="Uscite">' + CAT_USCITE.map(c => '<option>' + c + '</option>').join('') + '</optgroup>';
+  sel.value = prec;
+  const lst = movimentiFiltrati();
+  document.getElementById('mov-tabella').innerHTML = lst.length ? tabellaMovimenti(lst, true) : '<div class="empty">Nessun movimento con questi filtri.</div>';
+}
+['f-anno','f-tipo','f-cat','f-stato'].forEach(id => document.getElementById(id).addEventListener('change', renderMovimenti));
+document.getElementById('f-cerca').addEventListener('input', renderMovimenti);
+
+let annoAffitti = new Date().getFullYear();
+function cambiaAnnoAffitti(d){ annoAffitti += d; renderAffitti(); }
+function renderAffitti(){
+  document.getElementById('aff-anno-lbl').textContent = annoAffitti;
+  const c = S.contratto, can = Number(c.canone) || 0;
+  let incassato = 0, dovuto = 0;
+  let h = '';
+  for(let i = 1; i <= 12; i++){
+    const ym = annoAffitti + '-' + String(i).padStart(2,'0');
+    const st = statoMese(ym);
+    incassato += st.pag;
+    if(st.s !== 'fuori' && meseScaduto(ym)) dovuto += can;
+    const badge = { pagato:'<span class="badge b-green">✓ Pagato</span>', parziale:'<span class="badge b-amber">Parziale</span>',
+      arretrato:'<span class="badge b-red">Non pagato</span>', futuro:'<span class="badge b-gray">Da pagare</span>', fuori:'<span class="badge b-gray">Fuori contratto</span>' }[st.s];
+    const pagamenti = versamentiAffitto().filter(m => copreMese(m, ym));
+    h += `<div class="month ${st.s}">
+      <div class="mn">${MESI[i-1]} ${badge}</div>
+      <div class="amt">${st.pag ? 'Ricevuti <b>' + eur(st.pag) + '</b>' : 'Nulla ricevuto'}${can && st.s !== 'fuori' ? ' su ' + eur(can) : ''}
+        ${pagamenti.map(p => '<br>versati il ' + fData(p.data) + (nMesi(p) > 1 ? ' · <b>' + eur(p.importo) + '</b> per ' + nMesi(p) + ' mesi' : '') + (p.metodo ? ' · ' + esc(p.metodo) : '')).join('')}</div>
+      <div class="acts">
+        ${st.s !== 'pagato' && st.s !== 'fuori' ? `<button class="btn green sm" onclick="registraAffitto('${ym}')">+ Registra</button>` : ''}
+        ${pagamenti.map(p => `<button class="btn gray sm" onclick="stampaRicevuta('${p.id}')">🧾 Ricevuta</button>`).join('')}
+      </div></div>`;
+  }
+  document.getElementById('aff-mesi').innerHTML = h;
+  const avviso = !can || !c.inizio ? `<div class="card" style="grid-column:1/-1;background:#fffbeb;border-color:#fcd34d">⚠️ Per calcolare gli arretrati inserisci <b>affitto mensile</b> e <b>inizio contratto</b> in <a href="#" onclick="vaiA('contratto');return false">Contratto e utenze</a>.</div>` : '';
+  const scop = primoMeseScoperto(), nv = Math.max(1, Number(c.mesiPerVersamento) || 1);
+  document.getElementById('aff-cards').innerHTML = avviso + `
+    <div class="card"><div class="lbl">Affitto mensile</div><div class="val">${eur(can)}</div><div class="note">${nv > 1 ? 'Versamento da ' + eur(can*nv) + ' ogni ' + nv + ' mesi' : 'Entro il giorno ' + (c.giornoScadenza || '—') + ' del mese'}</div></div>
+    <div class="card"><div class="lbl">Pagato fino a</div><div class="val" style="font-size:20px">${scop ? (scop > (c.inizio||'').slice(0,7) ? nomeMese(addMesi(scop,-1)) : 'Nessun mese') : (can && c.inizio ? 'Fine contratto' : '—')}</div><div class="note">${scop ? 'Prossimo versamento entro il ' + String(c.giornoScadenza || 1).padStart(2,'0') + '/' + scop.slice(5) + '/' + scop.slice(0,4) : ''}</div></div>
+    <div class="card"><div class="lbl">Incassato ${annoAffitti}</div><div class="val pos">${eur(incassato)}</div></div>
+    <div class="card"><div class="lbl">Mancante ${annoAffitti}</div><div class="val ${dovuto - incassato > 0.004 ? 'neg' : 'pos'}">${eur(Math.max(0, dovuto - incassato))}</div><div class="note">Sui mesi già scaduti</div></div>`;
+}
+
+function renderBollette(){
+  const anno = val('b-anno'), tipo = val('b-tipo'), st = val('b-stato');
+  const sel = document.getElementById('b-tipo'), prec = sel.value;
+  sel.innerHTML = '<option value="">Tutte le utenze</option>' + BOLLETTE.map(b => '<option>' + b + '</option>').join(''); sel.value = prec;
+  const tutte = S.movimenti.filter(eBolletta);
+  const lst = tutte.filter(m => (!anno || annoDi(m) === anno || (m.stato === 'da_pagare')) && (!tipo || m.categoria === tipo) &&
+    (!st || (st === 'pagato' ? m.stato !== 'da_pagare' : m.stato === 'da_pagare')))
+    .sort((a,b) => (b.scadenza || b.data).localeCompare(a.scadenza || a.data));
+  const annoLst = tutte.filter(m => annoDi(m) === anno);
+  const pagAnno = annoLst.filter(m => m.stato !== 'da_pagare');
+  const perTipo = BOLLETTE.map(b => ({ b, t: somma(pagAnno.filter(m => m.categoria === b)) })).filter(x => x.t > 0);
+  const daP = tutte.filter(m => m.stato === 'da_pagare');
+  const conto = contoInquilino();
+  document.getElementById('bol-cards').innerHTML = `
+    <div class="card"><div class="lbl">Bollette pagate ${anno}</div><div class="val">${eur(somma(pagAnno))}</div><div class="note">${perTipo.map(x => esc(x.b) + ' ' + eur(x.t)).join(' · ') || '—'}</div></div>
+    <div class="card"><div class="lbl">di cui pagate da ${esc(nomeInq())}</div><div class="val">${eur(somma(pagAnno.filter(pagataDaInq)))}</div><div class="note">Pagate da te: ${eur(somma(pagAnno.filter(m => !pagataDaInq(m))))}</div></div>
+    <div class="card"><div class="lbl">Da pagare</div><div class="val ${daP.length ? 'warn' : ''}">${eur(somma(daP))}</div><div class="note">${daP.length} bollette</div></div>
+    <div class="card"><div class="lbl">Conto con ${esc(nomeInq())}</div><div class="val ${Math.abs(conto.saldo) < 0.005 ? 'pos' : 'warn'}">${eur(Math.abs(conto.saldo))}</div><div class="note">${testoSaldo(conto.saldo)}</div></div>`;
+  document.getElementById('bol-conto').innerHTML = conto.voci.length
+    ? '<div class="tablewrap"><table><thead><tr><th>Data</th><th>Cosa</th><th class="num">Movimento</th><th class="num">Saldo</th><th></th></tr></thead><tbody>' +
+      conto.voci.slice().reverse().map(v => `<tr><td>${fData(v.m.data)}</td><td>${esc(v.testo)}</td>
+        <td class="num ${v.segno > 0 ? 'neg' : 'pos'}">${v.segno > 0 ? 'ti deve +' : 'ti deve −'} ${eur(v.m.importo)}</td>
+        <td class="num"><b>${v.progressivo >= 0 ? '' : '−'}${eur(Math.abs(v.progressivo))}</b></td>
+        <td class="num"><button class="btn ghost sm" onclick="apriMovimento('${v.m.id}')">✏️</button></td></tr>`).join('') + '</tbody></table></div>' +
+      '<p class="hint">Saldo positivo = ' + esc(nomeInq()) + ' ti deve dei soldi. Saldo negativo = sei tu a doverli a lui (o ha versato in anticipo e li scalate dalle prossime bollette).</p>'
+    : '<div class="empty">Nessun movimento di bollette tra voi.</div>';
+  if(!lst.length){ document.getElementById('bol-tabella').innerHTML = '<div class="empty">Nessuna bolletta.</div>'; return; }
+  const oggi = oggiISO();
+  document.getElementById('bol-tabella').innerHTML = `<table><thead><tr><th>Scadenza</th><th>Utenza</th><th>Periodo / descrizione</th><th>A carico di</th><th>Stato</th><th class="num">Importo</th><th></th></tr></thead><tbody>` +
+    lst.map(m => `<tr><td>${m.scadenza ? (m.stato === 'da_pagare' && m.scadenza < oggi ? '<span class="neg"><b>' + fData(m.scadenza) + '</b></span>' : fData(m.scadenza)) : '—'}</td>
+      <td>${esc(m.categoria)}</td><td>${esc(m.descrizione || '')}</td>
+      <td>${m.aCarico === 'inquilino' ? esc(nomeInq()) : 'Proprietario'}</td>
+      <td>${m.stato === 'da_pagare' ? '<span class="badge b-amber">Da pagare</span>' : (pagataDaInq(m) ? '<span class="badge b-blue">Pagata da ' + esc(nomeInq()) + ' il ' + fData(m.data) + '</span>' : '<span class="badge b-green">Pagata da te il ' + fData(m.data) + '</span>')}</td>
+      <td class="num"><b>${eur(m.importo)}</b></td>
+      <td class="num" style="white-space:nowrap">${m.stato === 'da_pagare' ? `<button class="btn green sm" onclick="segnaPagato('${m.id}')">✓ Pagata</button>` : ''}
+        <button class="btn ghost sm" onclick="apriMovimento('${m.id}')">✏️</button><button class="btn ghost sm" onclick="eliminaMovimento('${m.id}')">🗑</button></td></tr>`).join('') +
+    '</tbody></table>';
+}
+['b-anno','b-tipo','b-stato'].forEach(id => document.getElementById(id).addEventListener('change', renderBollette));
+
+function renderReport(){
+  const anno = val('r-anno');
+  const lst = pagati(S.movimenti.filter(m => annoDi(m) === anno));
+  const ent = lst.filter(m => m.tipo === 'entrata'), usc = lst.filter(m => m.tipo === 'uscita');
+  const te = somma(ent), tu = somma(usc);
+  document.getElementById('rep-cards').innerHTML = `
+    <div class="card"><div class="lbl">Totale entrate ${anno}</div><div class="val pos">${eur(te)}</div></div>
+    <div class="card"><div class="lbl">Totale uscite ${anno}</div><div class="val neg">${eur(tu)}</div></div>
+    <div class="card"><div class="lbl">Risultato ${anno}</div><div class="val ${te-tu >= 0 ? 'pos' : 'neg'}">${eur(te-tu)}</div></div>`;
+  const perVoce = (arr, cats, col) => {
+    const tot = somma(arr) || 1;
+    const righe = cats.map(c => ({ c, t: somma(arr.filter(m => m.categoria === c)) })).filter(x => x.t > 0).sort((a,b) => b.t - a.t);
+    return righe.length ? righe.map(x => `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between"><span>${esc(x.c)}</span><b>${eur(x.t)}</b></div>
+      <div class="hbar"><div style="width:${x.t/tot*100}%;background:${col}"></div></div></div>`).join('') : '<div class="empty">Nessun movimento</div>';
+  };
+  document.getElementById('rep-entrate').innerHTML = perVoce(ent, CAT_ENTRATE, '#4ade80');
+  document.getElementById('rep-uscite').innerHTML = perVoce(usc, CAT_USCITE, '#f87171');
+  let h = '<table><thead><tr><th>Mese</th><th class="num">Entrate</th><th class="num">Uscite</th><th class="num">Saldo</th><th class="num">Affitto ricevuto</th></tr></thead><tbody>';
+  for(let i = 0; i < 12; i++){
+    const ym = anno + '-' + String(i+1).padStart(2,'0');
+    const l = lst.filter(m => m.data.slice(0,7) === ym);
+    const e = somma(l.filter(m => m.tipo === 'entrata')), u = somma(l.filter(m => m.tipo === 'uscita'));
+    h += `<tr><td>${MESI[i]}</td><td class="num pos">${e ? eur(e) : '—'}</td><td class="num neg">${u ? eur(u) : '—'}</td>
+      <td class="num ${e-u >= 0 ? 'pos' : 'neg'}">${e || u ? eur(e-u) : '—'}</td><td class="num">${pagatoPerMese(ym) ? eur(pagatoPerMese(ym)) : '—'}</td></tr>`;
+  }
+  h += `</tbody><tfoot><tr><td>Totale</td><td class="num pos">${eur(te)}</td><td class="num neg">${eur(tu)}</td><td class="num">${eur(te-tu)}</td><td></td></tr></tfoot></table>`;
+  document.getElementById('rep-mesi').innerHTML = h;
+}
+['dash-anno'].forEach(id => document.getElementById(id).addEventListener('change', renderDashboard));
+['r-anno'].forEach(id => document.getElementById(id).addEventListener('change', renderReport));
+
+/* ===================== CONTRATTO ===================== */
+const CAMPI_C = ['nomeCasa','indirizzo','proprietario','cfProprietario','inquilino','cfInquilino','telInquilino','emailInquilino','canone','giornoScadenza','mesiPerVersamento','inizio','fine','tipoContratto','deposito','note'];
+function renderContratto(){
+  CAMPI_C.forEach(k => setVal('c-' + k, S.contratto[k]));
+  aggiornaHintVersamento();
+  document.getElementById('c-utenze').innerHTML = `<table><thead><tr><th>Utenza</th><th>Fornitore</th><th>Codice (POD / PDR / cliente)</th><th>Intestata a</th><th>Note</th></tr></thead><tbody>` +
+    S.utenze.map((u,i) => `<tr><td><b>${esc(u.tipo)}</b></td>
+      <td><input data-u="${i}" data-k="fornitore" value="${esc(u.fornitore)}" style="width:100%"></td>
+      <td><input data-u="${i}" data-k="codice" value="${esc(u.codice)}" style="width:100%"></td>
+      <td><input data-u="${i}" data-k="intestatario" value="${esc(u.intestatario)}" style="width:100%"></td>
+      <td><input data-u="${i}" data-k="note" value="${esc(u.note)}" style="width:100%"></td></tr>`).join('') + '</tbody></table>';
+}
+function salvaContratto(){
+  CAMPI_C.forEach(k => {
+    let v = val('c-' + k);
+    if(['canone','deposito','giornoScadenza'].includes(k)) v = Number(v) || 0;
+    if(k === 'mesiPerVersamento') v = Math.max(1, parseInt(v) || 1);
+    S.contratto[k] = v;
+  });
+  document.querySelectorAll('#c-utenze input').forEach(inp => { S.utenze[+inp.dataset.u][inp.dataset.k] = inp.value; });
+  salva('Contratto salvato ✓');
+}
+
+/* ===================== MOVIMENTI: modale ===================== */
+let bozza = null;
+function nuovoMovimento(tipo, preset){
+  bozza = Object.assign({ id:null, tipo, categoria: tipo === 'entrata' ? 'Affitto' : 'Luce', data: oggiISO(), importo:'',
+    descrizione:'', metodo:'Bonifico', stato:'pagato', scadenza:'', meseRif: meseCorrente(), mesiCoperti:1, aCarico:'proprietario', pagataDa:'proprietario', note:'' }, preset || {});
+  if(bozza.categoria === 'Affitto' && bozza.importo === '' && S.contratto.canone) bozza.importo = S.contratto.canone * nMesi(bozza);
+  disegnaModal();
+}
+function registraAffitto(ym){
+  const can = Number(S.contratto.canone) || 0, gia = pagatoPerMese(ym);
+  if(gia > 0.004){ nuovoMovimento('entrata', { categoria:'Affitto', meseRif: ym, mesiCoperti:1, importo: Math.round(Math.max(0, can - gia)*100)/100 || '' }); return; }
+  const n = Math.max(1, Number(S.contratto.mesiPerVersamento) || 1);
+  nuovoMovimento('entrata', { categoria:'Affitto', meseRif: ym, mesiCoperti: n, importo: can ? can * n : '' });
+}
+function registraVersamento(){
+  registraAffitto(primoMeseScoperto() || meseCorrente());
+}
+function versamentoInquilino(){
+  nuovoMovimento('entrata', { categoria:'Rimborso bollette', metodo:'Contanti', descrizione:'' });
+}
+function restituzioneInquilino(){
+  nuovoMovimento('uscita', { categoria:"Restituzione all'inquilino", metodo:'Contanti' });
+}
+function nuovaBolletta(){ nuovoMovimento('uscita', { categoria:'Luce', stato:'da_pagare', metodo:'Domiciliazione bancaria' }); }
+function apriMovimento(id){
+  const m = S.movimenti.find(x => x.id === id); if(!m) return;
+  bozza = Object.assign({}, m); disegnaModal();
+}
+function leggiForm(){
+  if(!bozza) return;
+  const g = id => { const el = document.getElementById(id); return el ? (el.type === 'checkbox' ? el.checked : el.value) : undefined; };
+  ['categoria','data','importo','descrizione','metodo','stato','scadenza','meseRif','mesiCoperti','aCarico','pagataDa','note'].forEach(k => { const v = g('m-' + k); if(v !== undefined) bozza[k] = v; });
+}
+function cambiaTipo(t){
+  leggiForm(); bozza.tipo = t;
+  bozza.categoria = t === 'entrata' ? 'Affitto' : 'Luce';
+  if(bozza.categoria === 'Affitto' && !bozza.importo && S.contratto.canone) bozza.importo = S.contratto.canone;
+  disegnaModal();
+}
+function ridisegna(){ leggiForm(); disegnaModal(); }
+function disegnaModal(){
+  const b = bozza, cats = b.tipo === 'entrata' ? CAT_ENTRATE : CAT_USCITE;
+  const isBol = b.tipo === 'uscita' && BOLLETTE.includes(b.categoria), isAff = b.categoria === 'Affitto';
+  const opt = (arr, v) => arr.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const lblPag = b.tipo === 'entrata' ? 'Incassato' : 'Pagato';
+  document.getElementById('modal').innerHTML = `
+    <h3>${b.id ? 'Modifica' : 'Nuova'} ${b.tipo === 'entrata' ? 'entrata' : 'uscita'}</h3>
+    <div class="seg" style="margin-bottom:16px">
+      <button class="${b.tipo === 'entrata' ? 'on-in' : ''}" onclick="cambiaTipo('entrata')">⬇ Entrata (soldi che arrivano)</button>
+      <button class="${b.tipo === 'uscita' ? 'on-out' : ''}" onclick="cambiaTipo('uscita')">⬆ Uscita (soldi che escono)</button>
+    </div>
+    <div class="form">
+      <div class="fg"><label>Voce</label><select id="m-categoria" onchange="ridisegna()">${opt(cats, b.categoria)}</select></div>
+      <div class="fg"><label>Importo (€)</label><input id="m-importo" type="number" step="0.01" min="0" value="${esc(b.importo)}" placeholder="0,00"></div>
+      ${isAff ? `<div class="fg"><label>Affitto a partire dal mese di</label><input id="m-meseRif" type="month" value="${esc(b.meseRif)}" oninput="aggiornaPeriodo(false)"></div>
+        <div class="fg"><label>Quanti mesi copre questo versamento</label><input id="m-mesiCoperti" type="number" min="1" max="60" value="${esc(nMesi(b))}" oninput="aggiornaPeriodo(true)"></div>
+        <div class="fg full"><div class="hint" id="m-periodo" style="margin:0;font-size:13px"></div></div>` : ''}
+      <div class="fg"><label>Stato</label><select id="m-stato" onchange="ridisegna()">
+        <option value="pagato" ${b.stato !== 'da_pagare' ? 'selected' : ''}>${lblPag}</option>
+        <option value="da_pagare" ${b.stato === 'da_pagare' ? 'selected' : ''}>${b.tipo === 'entrata' ? 'Da incassare' : 'Da pagare'}</option></select></div>
+      <div class="fg"><label>${b.stato === 'da_pagare' ? 'Data di arrivo / registrazione' : 'Data del pagamento'}</label><input id="m-data" type="date" value="${esc(b.data)}"></div>
+      ${b.stato === 'da_pagare' || isBol ? `<div class="fg"><label>Scadenza</label><input id="m-scadenza" type="date" value="${esc(b.scadenza)}"></div>` : ''}
+      <div class="fg"><label>Modalità di pagamento</label><select id="m-metodo">${opt(METODI, b.metodo)}</select></div>
+      <div class="fg ${isAff ? '' : 'full'}"><label>${isBol ? 'Periodo / descrizione' : 'Descrizione'}</label><input id="m-descrizione" value="${esc(b.descrizione)}" placeholder="${isBol ? 'Es. Bimestre gen–feb 2026' : ''}"></div>
+      ${isBol ? `<div class="fg"><label>Chi la deve pagare (a carico di)</label><select id="m-aCarico" onchange="ridisegna()">
+          <option value="proprietario" ${b.aCarico !== 'inquilino' ? 'selected' : ''}>Io (proprietario)</option>
+          <option value="inquilino" ${b.aCarico === 'inquilino' ? 'selected' : ''}>${esc(nomeInq())}</option></select></div>
+        <div class="fg"><label>Chi l'ha pagata / la pagherà</label><select id="m-pagataDa" onchange="ridisegna()">
+          <option value="proprietario" ${b.pagataDa !== 'inquilino' ? 'selected' : ''}>Io</option>
+          <option value="inquilino" ${b.pagataDa === 'inquilino' ? 'selected' : ''}>${esc(nomeInq())} (me la anticipa)</option></select></div>
+        <div class="fg full"><div class="hint" style="margin:0;font-size:13px">${spiegaBolletta(b)}</div></div>` : ''}
+      <div class="fg full"><label>Note</label><textarea id="m-note">${esc(b.note)}</textarea></div>
+    </div>
+    <div class="foot">
+      <div>${b.id ? `<button class="btn red" onclick="eliminaMovimento('${b.id}', true)">🗑 Elimina</button>` : ''}</div>
+      <div style="display:flex;gap:8px"><button class="btn gray" onclick="chiudiModal()">Annulla</button><button class="btn" onclick="salvaMovimento()">💾 Salva</button></div>
+    </div>`;
+  document.getElementById('modal-bg').classList.add('open');
+  aggiornaPeriodo(false);
+  const imp = document.getElementById('m-importo'); if(imp) imp.addEventListener('input', () => aggiornaPeriodo(false));
+}
+function chiudiModal(){ document.getElementById('modal-bg').classList.remove('open'); bozza = null; }
+function salvaMovimento(){
+  leggiForm();
+  const b = bozza;
+  b.importo = Math.round((parseFloat(String(b.importo).replace(',','.')) || 0) * 100) / 100;
+  if(b.importo <= 0){ alert('Inserisci un importo maggiore di zero.'); return; }
+  if(!b.data){ alert('Inserisci la data.'); return; }
+  if(b.categoria !== 'Affitto'){ b.meseRif = ''; b.mesiCoperti = 1; }
+  else { b.mesiCoperti = Math.max(1, parseInt(b.mesiCoperti) || 1); if(!b.meseRif){ alert('Indica il mese da cui parte l\'affitto.'); return; } }
+  if(!(b.tipo === 'uscita' && BOLLETTE.includes(b.categoria))){ b.aCarico = 'proprietario'; b.pagataDa = 'proprietario'; }
+  delete b.rimborsato;
+  if(b.id){
+    const i = S.movimenti.findIndex(x => x.id === b.id);
+    if(i >= 0) S.movimenti[i] = Object.assign({}, b);
+  } else {
+    b.id = uid(); b.creato = new Date().toISOString();
+    S.movimenti.push(Object.assign({}, b));
+  }
+  chiudiModal();
+  salva('Salvato ✓');
+}
+function eliminaMovimento(id, daModal){
+  const m = S.movimenti.find(x => x.id === id); if(!m) return;
+  if(!confirm('Eliminare questo movimento?\n\n' + m.categoria + ' · ' + eur(m.importo) + ' · ' + fData(m.data))) return;
+  S.movimenti = S.movimenti.filter(x => x.id !== id);
+  if(daModal) chiudiModal();
+  salva('Eliminato');
+}
+function segnaPagato(id){
+  const m = S.movimenti.find(x => x.id === id); if(!m) return;
+  bozza = Object.assign({}, m, { stato:'pagato', data: oggiISO() });
+  disegnaModal();
+}
+
+/* ===================== CONTO BOLLETTE CON L'INQUILINO ===================== */
+// segno +1 = l'inquilino mi deve quella cifra; -1 = io la devo a lui (o è un suo credito)
+function vociConto(){
+  const v = [];
+  S.movimenti.forEach(m => {
+    if(eBolletta(m) && m.stato !== 'da_pagare'){
+      if(m.aCarico === 'inquilino' && m.pagataDa !== 'inquilino') v.push({ m, segno: 1, testo: m.categoria + ' a carico di ' + nomeInq() + ', pagata da te' + (m.descrizione ? ' · ' + m.descrizione : '') });
+      if(m.aCarico !== 'inquilino' && m.pagataDa === 'inquilino') v.push({ m, segno: -1, testo: m.categoria + ' anticipata da ' + nomeInq() + (m.descrizione ? ' · ' + m.descrizione : '') });
+    }
+    if(m.tipo === 'entrata' && CAT_CONTO_IN.includes(m.categoria) && m.stato !== 'da_pagare') v.push({ m, segno: -1, testo: nomeInq() + ' ti ha dato soldi (' + m.categoria.toLowerCase() + ')' + (m.descrizione ? ' · ' + m.descrizione : '') });
+    if(m.tipo === 'uscita' && CAT_CONTO_OUT.includes(m.categoria) && m.stato !== 'da_pagare') v.push({ m, segno: 1, testo: 'Hai restituito soldi a ' + nomeInq() + (m.descrizione ? ' · ' + m.descrizione : '') });
+  });
+  v.sort((a,b) => (a.m.data + (a.m.creato||'')).localeCompare(b.m.data + (b.m.creato||'')));
+  let p = 0; v.forEach(x => { p += x.segno * (Number(x.m.importo)||0); x.progressivo = Math.round(p*100)/100; });
+  return v;
+}
+function contoInquilino(){ const voci = vociConto(); return { voci, saldo: voci.length ? voci[voci.length-1].progressivo : 0 }; }
+function testoSaldo(s){
+  if(Math.abs(s) < 0.005) return 'Siete in pari 👍';
+  return s > 0 ? nomeInq() + ' ti deve' : 'Devi tu a ' + nomeInq() + ' (o è un suo credito)';
+}
+function rigaConto(v){
+  return `<div class="list-item"><div><div class="t">${esc(v.testo)}</div><div class="s">${fData(v.m.data)}</div></div>
+    <strong class="${v.segno > 0 ? 'neg' : 'pos'}">${v.segno > 0 ? '+' : '−'} ${eur(v.m.importo)}</strong></div>`;
+}
+function spiegaBolletta(b){
+  const t = nomeInq();
+  if(b.aCarico === 'inquilino' && b.pagataDa !== 'inquilino') return '➜ La paghi tu ma tocca a ' + esc(t) + ': finisce nel conto bollette come soldi che ti deve.';
+  if(b.aCarico !== 'inquilino' && b.pagataDa === 'inquilino') return '➜ ' + esc(t) + ' te la anticipa: finisce nel conto bollette come soldi che gli devi. Quando ti salda la differenza, o gliela restituisci, registralo con i pulsanti del conto.';
+  if(b.aCarico === 'inquilino') return '➜ Tocca a ' + esc(t) + ' e la paga lui: viene solo registrata, non cambia i conti tra voi.';
+  return '➜ Tocca a te e la paghi tu: è una tua uscita normale.';
+}
+function aggiornaPeriodo(daMesi){
+  const ini = document.getElementById('m-meseRif'), nn = document.getElementById('m-mesiCoperti'), out = document.getElementById('m-periodo');
+  if(!ini || !nn || !out) return;
+  const n = Math.max(1, parseInt(nn.value) || 1), can = Number(S.contratto.canone) || 0;
+  if(daMesi && can) document.getElementById('m-importo').value = can * n;
+  const imp = parseFloat(document.getElementById('m-importo').value) || 0;
+  out.innerHTML = ini.value ? '➜ Copre <b>' + (n === 1 ? nomeMese(ini.value) : 'da ' + nomeMese(ini.value) + ' a ' + nomeMese(addMesi(ini.value, n-1))) + '</b>' + (imp ? ' · ' + eur(imp / n) + ' al mese' : '') : '';
+}
+function aggiornaHintVersamento(){
+  const can = Number(val('c-canone')) || 0, n = Math.max(1, parseInt(val('c-mesiPerVersamento')) || 1);
+  document.getElementById('c-versamento-hint').innerHTML = can ? 'Ogni versamento: <b>' + eur(can * n) + '</b>' + (n > 1 ? ' (' + n + ' mesi da ' + eur(can) + ')' : '') : '';
+}
+document.getElementById('c-canone').addEventListener('input', aggiornaHintVersamento);
+document.getElementById('c-mesiPerVersamento').addEventListener('input', aggiornaHintVersamento);
+
+/* ===================== RICEVUTA AFFITTO ===================== */
+function stampaRicevuta(id){
+  const m = S.movimenti.find(x => x.id === id); if(!m) return;
+  const c = S.contratto, anno = m.data.slice(0,4);
+  const stessoAnno = S.movimenti.filter(x => x.categoria === 'Affitto' && x.stato !== 'da_pagare' && x.data.slice(0,4) === anno)
+    .sort((a,b) => (a.data + a.creato).localeCompare(b.data + b.creato));
+  const num = stessoAnno.findIndex(x => x.id === id) + 1;
+  const w = window.open('', '_blank');
+  if(!w){ alert('Il browser ha bloccato la finestra. Consenti i popup per questa pagina.'); return; }
+  w.document.write(`<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><title>Ricevuta affitto ${esc(periodoAffitto(m))}</title>
+  <style>body{font-family:Georgia,serif;max-width:680px;margin:40px auto;padding:0 24px;color:#111;line-height:1.7}
+  h1{font-size:22px;text-align:center;letter-spacing:.05em;margin-bottom:4px}.n{text-align:center;color:#555;margin-bottom:30px}
+  .imp{font-size:20px;font-weight:bold;border:2px solid #111;display:inline-block;padding:6px 16px;margin:10px 0}
+  .firma{margin-top:60px;display:flex;justify-content:space-between}.firma div{width:45%;border-top:1px solid #111;padding-top:6px;text-align:center;font-size:13px}
+  @media print{button{display:none}}</style></head><body>
+  <h1>RICEVUTA DI PAGAMENTO CANONE DI LOCAZIONE</h1>
+  <div class="n">N. ${num}/${anno}</div>
+  <p>Il/La sottoscritto/a <b>${esc(c.proprietario || '________________')}</b>${c.cfProprietario ? ', C.F. ' + esc(c.cfProprietario) : ''},
+  in qualità di proprietario/a dell'immobile sito in <b>${esc(c.indirizzo || '________________')}</b>,</p>
+  <p style="text-align:center"><b>DICHIARA DI AVER RICEVUTO</b></p>
+  <p>dal/dalla Sig./Sig.ra <b>${esc(c.inquilino || '________________')}</b>${c.cfInquilino ? ', C.F. ' + esc(c.cfInquilino) : ''},
+  la somma di</p>
+  <div style="text-align:center"><span class="imp">${eur(m.importo)}</span></div>
+  <p>quale canone di locazione relativo ${nMesi(m) > 1
+      ? 'ai mesi da <b>' + esc(nomeMese(m.meseRif)) + '</b> a <b>' + esc(nomeMese(addMesi(m.meseRif, nMesi(m)-1))) + '</b> (' + nMesi(m) + ' mensilità da ' + eur(m.importo / nMesi(m)) + ')'
+      : 'al mese di <b>' + esc(nomeMese(m.meseRif) || '________') + '</b>'}${m.descrizione ? ' (' + esc(m.descrizione) + ')' : ''}.</p>
+  <p>Pagamento effettuato il ${fData(m.data)}${m.metodo ? ' tramite ' + esc(m.metodo.toLowerCase()) : ''}.</p>
+  <p>Luogo e data: ______________________, ${fData(oggiISO())}</p>
+  <div class="firma"><div>Firma del proprietario</div><div>Firma dell'inquilino (per ricevuta)</div></div>
+  <p style="text-align:center;margin-top:40px"><button onclick="window.print()" style="font-size:16px;padding:8px 20px">🖨 Stampa</button></p>
+  </body></html>`);
+  w.document.close();
+}
+
+/* ===================== ESPORTA / BACKUP ===================== */
+function esportaCSV(){
+  const lst = movimentiFiltrati();
+  const q = s => '"' + String(s == null ? '' : s).replace(/"/g,'""') + '"';
+  const righe = [['Data','Tipo','Voce','Mesi affitto','Descrizione','Importo','Stato','Scadenza','Pagamento','A carico di','Pagata da','Note'].map(q).join(';')];
+  lst.forEach(m => righe.push([fData(m.data), m.tipo === 'entrata' ? 'Entrata' : 'Uscita', m.categoria, periodoAffitto(m), m.descrizione,
+    (m.tipo === 'entrata' ? 1 : -1) * m.importo, m.stato === 'da_pagare' ? 'Da pagare' : 'Pagato', m.scadenza ? fData(m.scadenza) : '',
+    m.metodo, eBolletta(m) ? (m.aCarico === 'inquilino' ? nomeInq() : 'Proprietario') : '', eBolletta(m) ? (m.pagataDa === 'inquilino' ? nomeInq() : 'Proprietario') : '', m.note]
+    .map((v,i) => i === 5 ? String(v).replace('.',',') : q(v)).join(';')));
+  scarica('﻿' + righe.join('\r\n'), 'movimenti-casa-' + oggiISO() + '.csv', 'text/csv;charset=utf-8');
+}
+function esportaBackup(){ scarica(JSON.stringify(S, null, 2), 'backup-casa-affitto-' + oggiISO() + '.json', 'application/json'); toast('Copia scaricata ✓'); }
+function importaBackup(inp){
+  const f = inp.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try{
+      const d = JSON.parse(r.result);
+      if(!d || !Array.isArray(d.movimenti)) throw new Error('Il file non sembra una copia di questo programma.');
+      if(!confirm('Sostituire tutti i dati attuali con quelli del file?\n(' + d.movimenti.length + ' movimenti)')) return;
+      S = unisci(d); salva('Dati ripristinati ✓');
+    }catch(e){ alert('Impossibile leggere il file: ' + e.message); }
+    inp.value = '';
+  };
+  r.readAsText(f);
+}
+function cancellaTutto(){
+  if(!confirm('Sei sicuro? Verranno cancellati TUTTI i ' + S.movimenti.length + ' movimenti.')) return;
+  if(prompt('Per confermare scrivi CANCELLA') !== 'CANCELLA') return;
+  S.movimenti = []; salva('Movimenti cancellati');
+}
+function scarica(testo, nome, tipo){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([testo], { type: tipo }));
+  a.download = nome; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+/* ===================== AVVIO ===================== */
+document.addEventListener('keydown', e => { if(e.key === 'Escape') chiudiModal(); });
+window.addEventListener('focus', () => sincronizza(true));
+carica();
+renderTutto();
+if(cloudAttivo()) sincronizza(true);
+if(!S.contratto.canone && !S.movimenti.length) setTimeout(() => { vaiA('contratto'); toast('Inizia inserendo i dati del contratto'); }, 300);
+</script>
+</body>
+</html>
