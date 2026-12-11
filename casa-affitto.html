@@ -149,7 +149,7 @@ textarea{width:100%;min-height:70px;resize:vertical}
     <div class="side-foot">
       <span class="sync" id="sync-status">💾 Salvato solo su questo computer</span>
       <a onclick="forzaAggiornamentoApp()" style="display:block;color:#93c5fd;cursor:pointer;margin-bottom:4px">🔄 Aggiorna app</a>
-      <span id="app-build-tag">Build 10/12/2026 · 17:22</span>
+      <span id="app-build-tag">Build 10/12/2026 · 17:29</span>
     </div>
   </aside>
 
@@ -1423,10 +1423,23 @@ function importaCollegamento(inp){
 // Ricarica scaricando l'ultima versione da GitHub ignorando la copia in cache del browser (= Ctrl+Shift+R).
 // I dati non si perdono: restano nel browser e, se collegato, su Supabase.
 let invioInCorso = 0;
-function forzaAggiornamentoApp(){
+async function forzaAggiornamentoApp(){
   if(invioInCorso > 0 && !confirm("C'è ancora un salvataggio online in corso: se ricarichi ora rischi di perderlo. Ricaricare comunque?")) return;
+  const attuale = (document.getElementById('app-build-tag').textContent || '').trim();
   const url = new URL(window.location.href);
   url.searchParams.set('_agg', Date.now());
+  // Prima controllo quale versione c'è davvero online, così so dire se GitHub l'ha già pubblicata
+  try{
+    toast('Controllo se c\'è una versione nuova…');
+    const txt = await (await fetch(url.toString(), { cache:'no-store' })).text();
+    const m = txt.match(/id="app-build-tag">([^<]*)</);
+    const online = m ? m[1].trim() : '';
+    if(online && online === attuale){
+      alert('Hai già la versione più recente pubblicata online (' + attuale + ').\n\nSe hai appena caricato il file su GitHub, aspetta 2-3 minuti che GitHub lo pubblichi e poi premi di nuovo "Aggiorna app".');
+      return;
+    }
+    if(online) toast('Trovata ' + online + ' — aggiorno…');
+  }catch(e){ /* offline o file aperto dal computer: ricarico e basta */ }
   window.location.href = url.toString();
 }
 
