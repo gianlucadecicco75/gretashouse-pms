@@ -148,8 +148,9 @@ textarea{width:100%;min-height:70px;resize:vertical}
     </nav>
     <div class="side-foot">
       <span class="sync" id="sync-status">💾 Salvato solo su questo computer</span>
+      <a onclick="vaiA('impostazioni');setTimeout(()=>document.getElementById('box-aggiorna').scrollIntoView({behavior:'smooth'}),100)" style="display:block;color:#93c5fd;cursor:pointer;margin-bottom:4px">🚀 Installa aggiornamento</a>
       <a onclick="forzaAggiornamentoApp()" style="display:block;color:#93c5fd;cursor:pointer;margin-bottom:4px">🔄 Aggiorna app</a>
-      <span id="app-build-tag">Build 10/12/2026 · 17:29</span>
+      <span id="app-build-tag">Build 11/12/2026 · 16:57</span>
     </div>
   </aside>
 
@@ -337,6 +338,35 @@ textarea{width:100%;min-height:70px;resize:vertical}
           <div class="fg full"><label>Firma in fondo ai messaggi</label><input id="s-firma" placeholder="Es. Gian"></div>
         </div>
         <button class="btn" style="margin-top:12px" onclick="salvaEmail()">💾 Salva impostazioni email</button>
+      </div>
+      <div class="box" id="box-aggiorna">
+        <h3>🚀 Installa un aggiornamento del programma</h3>
+        <p class="hint">Quando ricevi un nuovo <b>casa-affitto.html</b>, premi il pulsante verde e scegli il file scaricato: il programma lo carica da solo su GitHub, aspetta che sia online e si ricarica. Puoi scegliere anche più file insieme (icone, manifest).</p>
+        <div style="margin:12px 0">
+          <label class="btn green" style="display:inline-block;font-size:15px;padding:11px 18px">📂 Scegli il file scaricato e aggiorna<input type="file" multiple accept=".html,.json,.png" style="display:none" onchange="installaAggiornamento(this)"></label>
+        </div>
+        <div id="gh-esito" class="hint" style="font-size:13px"></div>
+        <details style="margin-top:12px" id="gh-dettagli">
+          <summary style="cursor:pointer;font-weight:600">🔑 Collegamento a GitHub (da fare una volta sola per dispositivo)</summary>
+          <div class="hint" style="font-size:13px;margin-top:8px">
+            1) Vai su <b>github.com</b> → in alto a destra la tua foto → <b>Settings</b><br>
+            2) In fondo a sinistra <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b><br>
+            3) Nome: <i>aggiorna casa affitto</i> · Scadenza: 1 anno (o quella che preferisci)<br>
+            4) <b>Repository access</b>: <i>Only select repositories</i> → scegli solo <b>gretashouse-pms</b><br>
+            5) <b>Permissions</b> → Repository permissions → <b>Contents</b>: <i>Read and write</i><br>
+            6) <b>Generate token</b>, copia la chiave (inizia con <code>github_pat_</code>) e incollala qui sotto.<br>
+            La chiave resta salvata solo su questo dispositivo, non va su Supabase.
+          </div>
+          <div class="form" style="margin-top:10px">
+            <div class="fg"><label>Utente GitHub</label><input id="gh-owner"></div>
+            <div class="fg"><label>Repository</label><input id="gh-repo"></div>
+            <div class="fg full"><label>Chiave GitHub (token)</label><input id="gh-token" type="password" placeholder="github_pat_…"></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+            <button class="btn" onclick="salvaGitHub()">💾 Salva</button>
+            <button class="btn gray" onclick="provaGitHub()">🔍 Prova collegamento</button>
+          </div>
+        </details>
       </div>
       <div class="box">
         <h3>🗑 Zona pericolosa</h3>
@@ -598,7 +628,9 @@ function renderTutto(){
   renderDashboard(); renderMovimenti(); renderAffitti(); renderBollette(); renderReport();
   if(paginaAttiva === 'contratto') renderContratto();
   if(paginaAttiva === 'impostazioni'){ setVal('s-url', cloud.url || ''); setVal('s-key', cloud.key || '');
-    setVal('s-mail', cloud.mail || ''); setVal('s-mailpass', cloud.mailPass || ''); setVal('s-firma', cloud.firma || ''); }
+    setVal('s-mail', cloud.mail || ''); setVal('s-mailpass', cloud.mailPass || ''); setVal('s-firma', cloud.firma || '');
+    const g = ghCfg(); setVal('gh-owner', g.owner); setVal('gh-repo', g.repo); setVal('gh-token', g.token || '');
+    if(!g.token) document.getElementById('gh-dettagli').open = true; }
 }
 
 function renderDashboard(){
@@ -1072,11 +1104,28 @@ function datiEstratto(anno){
   const saldoFinale = voci.length ? voci[voci.length-1].progressivo : saldoIniziale;
   const sgn = n => (n < -0.004 ? '−' : '') + eur(Math.abs(n));
   const periodo = anno ? 'Anno ' + anno : 'Dal ' + fData(c.inizio) + ' al ' + fData(oggiISO());
-  return { c, inq, tot, righe, tR, vers, voci, saldoIniziale, saldoFinale, sgn, periodo };
+  const prop = c.proprietario || 'il proprietario';
+  const nelPeriodo = m => !anno || m.data.slice(0,4) === anno;
+  const bol = S.movimenti.filter(m => eBolletta(m) && m.stato !== 'da_pagare' && m.aCarico === 'inquilino' && m.pagataDa !== 'inquilino' && nelPeriodo(m))
+    .sort((a,b) => (a.data + (a.creato||'')).localeCompare(b.data + (b.creato||'')))
+    .map(m => { const r = rimborsoDi(m.id); const rImp = r ? Number(r.importo)||0 : 0;
+      return { m, r, rImp, resto: Math.max(0, Math.round(((Number(m.importo)||0) - rImp)*100)/100) }; });
+  const idBol = new Set(bol.map(x => x.m.id));
+  // tutto il resto del conto: acconti generici, restituzioni, bollette anticipate dall'inquilino, rimborsi di bollette fuori periodo
+  const altre = voci.filter(v => !idBol.has(v.m.id) && !(v.m.rifBolletta && idBol.has(v.m.rifBolletta))).map(v => {
+    const m = v.m; let t;
+    if(eBolletta(m)) t = m.categoria + (m.descrizione ? ' (' + m.descrizione + ')' : '') + ' a carico di ' + prop + ', anticipata da ' + inq;
+    else if(m.tipo === 'entrata') t = (m.rifBolletta ? 'Rimborso di ' + inq + ' per bolletta di un periodo precedente' : 'Versamento di ' + inq + ' per le bollette') + (m.descrizione ? ' · ' + m.descrizione : '');
+    else t = 'Restituzione di ' + prop + ' a ' + inq + (m.descrizione ? ' · ' + m.descrizione : '');
+    return { m, segno: v.segno, testo: t };
+  });
+  const bTot = bol.reduce((a,x) => a + (Number(x.m.importo)||0), 0), bRimb = bol.reduce((a,x) => a + x.rImp, 0);
+  const altreNetto = altre.reduce((a,v) => a + v.segno * (Number(v.m.importo)||0), 0);
+  return { c, inq, tot, righe, tR, vers, voci, saldoIniziale, saldoFinale, sgn, periodo, prop, bol, altre, bTot, bRimb, altreNetto };
 }
 function stampaEstratto(anno, firme){
   if(!(Number(S.contratto.canone) > 0) || !S.contratto.inizio){ alert('Prima inserisci affitto mensile e inizio contratto in "Contratto e utenze".'); return; }
-  const { c, inq, tot, righe, tR, vers, voci, saldoIniziale, saldoFinale, sgn, periodo } = datiEstratto(anno);
+  const { c, inq, tot, righe, tR, vers, voci, saldoIniziale, saldoFinale, sgn, periodo, prop, bol, altre, bTot, bRimb, altreNetto } = datiEstratto(anno);
   chiudiModal();
   const w = window.open('', '_blank');
   if(!w){ alert('Il browser ha bloccato la finestra. Consenti i popup per questa pagina.'); return; }
@@ -1117,15 +1166,23 @@ function stampaEstratto(anno, firme){
     ${vers.map(m => `<tr><td>${fData(m.data)}</td><td>${esc(periodoAffitto(m))}</td><td>${esc(m.metodo || '')}</td><td class="n">${eur(m.importo)}</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="3">Totale versato</td><td class="n">${eur(somma(vers))}</td></tr></tfoot></table>` : '<p class="muted">Nessun versamento nel periodo.</p>'}
 
-  <h2>3. Conto bollette</h2>
-  ${voci.length || saldoIniziale ? `<table><thead><tr><th>Data</th><th>Descrizione</th><th class="n">${esc(inq)} deve</th><th class="n">${esc(inq)} ha dato / anticipato</th><th class="n">Saldo</th></tr></thead><tbody>
-    ${anno ? `<tr><td></td><td><i>Saldo al 01/01/${anno}</i></td><td></td><td></td><td class="n">${sgn(saldoIniziale)}</td></tr>` : ''}
-    ${voci.map(v => `<tr><td>${fData(v.m.data)}</td><td>${esc(v.testo)}</td><td class="n">${v.segno > 0 ? eur(v.m.importo) : ''}</td><td class="n">${v.segno < 0 ? eur(v.m.importo) : ''}</td><td class="n">${sgn(v.progressivo)}</td></tr>`).join('')}
-    </tbody><tfoot><tr><td colspan="2">Saldo bollette</td>
-      <td class="n">${eur(voci.filter(v => v.segno > 0).reduce((a,v) => a + Number(v.m.importo), 0))}</td>
-      <td class="n">${eur(voci.filter(v => v.segno < 0).reduce((a,v) => a + Number(v.m.importo), 0))}</td>
-      <td class="n ${saldoFinale > 0.004 ? 'red' : 'green'}">${sgn(saldoFinale)}</td></tr></tfoot></table>
-    <p class="muted">Saldo positivo = ${esc(inq)} deve al proprietario. Saldo negativo = credito di ${esc(inq)}.</p>` : '<p class="muted">Nessun movimento di bollette tra proprietario e inquilino nel periodo.</p>'}
+  <h2>3. Bollette anticipate da ${esc(prop)} e rimborsi di ${esc(inq)}</h2>
+  ${bol.length ? `<table><thead><tr><th>Bolletta</th><th>Pagata il</th><th class="n">Importo</th><th>Rimborsata il</th><th class="n">Rimborsato</th><th class="n">Da rimborsare</th></tr></thead><tbody>
+    ${bol.map(x => `<tr><td>${esc(x.m.categoria)}${x.m.descrizione ? '<br><span class="muted">' + esc(x.m.descrizione) + '</span>' : ''}</td><td>${fData(x.m.data)}</td><td class="n">${eur(x.m.importo)}</td>
+      <td>${x.r ? fData(x.r.data) : '<span class="red">non ancora</span>'}</td><td class="n">${x.rImp ? eur(x.rImp) : '—'}</td>
+      <td class="n ${x.resto > 0.004 ? 'red' : ''}"><b>${x.resto > 0.004 ? eur(x.resto) : '✓'}</b></td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="2">Totale</td><td class="n">${eur(bTot)}</td><td></td><td class="n">${eur(bRimb)}</td><td class="n ${bTot - bRimb > 0.004 ? 'red' : ''}">${eur(Math.max(0, bTot - bRimb))}</td></tr></tfoot></table>`
+    : '<p class="muted">Nessuna bolletta anticipata nel periodo.</p>'}
+  ${altre.length ? `<h3 style="font-size:13px;margin:16px 0 6px">Altri movimenti per le bollette</h3><table><thead><tr><th>Data</th><th>Descrizione</th><th class="n">${esc(inq)} deve</th><th class="n">${esc(inq)} ha dato / anticipato</th></tr></thead><tbody>
+    ${altre.map(v => `<tr><td>${fData(v.m.data)}</td><td>${esc(v.testo)}</td><td class="n">${v.segno > 0 ? eur(v.m.importo) : ''}</td><td class="n">${v.segno < 0 ? eur(v.m.importo) : ''}</td></tr>`).join('')}
+    </tbody></table>` : ''}
+  <div class="tot" style="margin-top:12px"><table>
+    ${anno && Math.abs(saldoIniziale) > 0.004 ? `<tr><td>Saldo bollette al 01/01/${anno}</td><td class="n">${sgn(saldoIniziale)}</td></tr>` : ''}
+    <tr><td>Bollette anticipate da ${esc(prop)}</td><td class="n">${eur(bTot)}</td></tr>
+    <tr><td>Già rimborsate da ${esc(inq)}</td><td class="n">− ${eur(bRimb)}</td></tr>
+    ${altre.length ? `<tr><td>Altri movimenti (versamenti / restituzioni)</td><td class="n">${sgn(altreNetto)}</td></tr>` : ''}
+    <tr><td class="big">Bollette ancora da rimborsare</td><td class="n big ${saldoFinale > 0.004 ? 'red' : 'green'}">${saldoFinale < -0.004 ? 'credito di ' + esc(inq) + ' ' + eur(-saldoFinale) : eur(saldoFinale)}</td></tr>
+  </table></div>
 
   ${firme ? '<div class="firma"><div>Il proprietario<br>' + esc(c.proprietario || '') + '</div><div>L\'inquilino, per presa visione<br>' + esc(inq) + '</div></div>' : ''}
   <p style="text-align:center;margin-top:30px"><button onclick="window.print()" style="font-size:15px;padding:8px 20px">🖨 Stampa</button></p>
@@ -1251,7 +1308,7 @@ async function pdfRicevuta(m){
 }
 async function pdfEstratto(anno){
   const jsPDF = await jsPDFpronto(true);
-  const { c, inq, tot, righe, tR, vers, voci, saldoIniziale, saldoFinale, sgn, periodo } = datiEstratto(anno);
+  const { c, inq, tot, righe, tR, vers, voci, saldoIniziale, saldoFinale, sgn, periodo, prop, bol, altre, bTot, bRimb, altreNetto } = datiEstratto(anno);
   const d = new jsPDF({ unit:'mm', format:'a4' }); const L = 15;
   d.setFont('helvetica','bold'); d.setFontSize(15); d.text('Riepilogo dovuto e versato', L, 18);
   d.setFont('helvetica','normal'); d.setFontSize(9);
@@ -1278,13 +1335,29 @@ async function pdfEstratto(anno){
     body: vers.length ? vers.map(m => [fData(m.data), pdfTxt(periodoAffitto(m)), m.metodo || '', pdfTxt(eur(m.importo))]) : [['','Nessun versamento','','']],
     foot: [['', '', 'Totale', pdfTxt(eur(somma(vers)))]], columnStyles:{ 3:{ halign:'right' } } }));
   y = d.lastAutoTable.finalY + 8;
-  d.setFont('helvetica','bold'); d.setFontSize(11); d.text('3. Bollette anticipate e rimborsi', L, y);
-  const bodyB = (anno ? [['', pdfTxt('Saldo al 01/01/' + anno), '', '', pdfTxt(sgn(saldoIniziale))]] : [])
-    .concat(voci.map(v => [fData(v.m.data), pdfTxt(v.testo), v.segno > 0 ? pdfTxt(eur(v.m.importo)) : '', v.segno < 0 ? pdfTxt(eur(v.m.importo)) : '', pdfTxt(sgn(v.progressivo))]));
-  d.autoTable(Object.assign(opt(y + 2), { head:[['Data','Descrizione', inq + ' deve', inq + ' ha dato', 'Saldo']],
-    body: bodyB.length ? bodyB : [['','Nessun movimento','','','']],
-    foot: [['', 'Saldo bollette', '', '', pdfTxt(sgn(saldoFinale))]],
-    columnStyles:{ 2:{ halign:'right' }, 3:{ halign:'right' }, 4:{ halign:'right' } } }));
+  d.setFont('helvetica','bold'); d.setFontSize(11); d.text(pdfTxt('3. Bollette anticipate da ' + prop + ' e rimborsi di ' + inq), L, y);
+  d.autoTable(Object.assign(opt(y + 2), { head:[['Bolletta','Pagata il','Importo','Rimborsata il','Rimborsato','Da rimborsare']],
+    body: bol.length ? bol.map(x => [pdfTxt(x.m.categoria + (x.m.descrizione ? '\n' + x.m.descrizione : '')), fData(x.m.data), pdfTxt(eur(x.m.importo)),
+      x.r ? fData(x.r.data) : 'non ancora', x.rImp ? pdfTxt(eur(x.rImp)) : '-',
+      { content: x.resto > 0.004 ? pdfTxt(eur(x.resto)) : 'ok', styles:{ fontStyle:'bold', textColor: x.resto > 0.004 ? [185,28,28] : [21,128,61] } }])
+      : [['Nessuna bolletta anticipata nel periodo','','','','','']],
+    foot: [['Totale', '', pdfTxt(eur(bTot)), '', pdfTxt(eur(bRimb)), pdfTxt(eur(Math.max(0, bTot - bRimb)))]],
+    columnStyles:{ 2:{ halign:'right' }, 4:{ halign:'right' }, 5:{ halign:'right' } } }));
+  if(altre.length){
+    y = d.lastAutoTable.finalY + 6;
+    d.setFont('helvetica','bold'); d.setFontSize(10); d.text('Altri movimenti per le bollette', L, y);
+    d.autoTable(Object.assign(opt(y + 2), { head:[['Data','Descrizione', inq + ' deve', inq + ' ha dato']],
+      body: altre.map(v => [fData(v.m.data), pdfTxt(v.testo), v.segno > 0 ? pdfTxt(eur(v.m.importo)) : '', v.segno < 0 ? pdfTxt(eur(v.m.importo)) : '']),
+      columnStyles:{ 2:{ halign:'right' }, 3:{ halign:'right' } } }));
+  }
+  y = d.lastAutoTable.finalY + 4;
+  const riass = [];
+  if(anno && Math.abs(saldoIniziale) > 0.004) riass.push(['Saldo bollette al 01/01/' + anno, pdfTxt(sgn(saldoIniziale))]);
+  riass.push(['Bollette anticipate da ' + prop, pdfTxt(eur(bTot))], ['Già rimborsate da ' + inq, pdfTxt('- ' + eur(bRimb))]);
+  if(altre.length) riass.push(['Altri movimenti (versamenti / restituzioni)', pdfTxt(sgn(altreNetto))]);
+  riass.push([{ content:'Bollette ancora da rimborsare', styles:{ fontStyle:'bold' } },
+    { content: pdfTxt(saldoFinale < -0.004 ? 'credito di ' + inq + ' ' + eur(-saldoFinale) : eur(saldoFinale)), styles:{ fontStyle:'bold', textColor: saldoFinale > 0.004 ? [185,28,28] : [21,128,61] } }]);
+  d.autoTable(Object.assign(opt(y), { body: riass.map(r => r.map(x => typeof x === 'string' ? pdfTxt(x) : x)), columnStyles:{ 1:{ halign:'right' } } }));
   return d;
 }
 function telWA(t){
@@ -1417,6 +1490,89 @@ function importaCollegamento(inp){
     inp.value = '';
   };
   r.readAsText(f);
+}
+
+/* ===================== INSTALLA AGGIORNAMENTO (carica su GitHub dal programma) ===================== */
+const LS_GH = 'casaAffitto_github_v1';
+const FILE_AMMESSI = /^(casa-affitto\.html|manifest-casa\.json|icona-casa-[\w-]+\.png)$/;   // mai i file del PMS
+function ghCfg(){ let g = {}; try{ g = JSON.parse(localStorage.getItem(LS_GH) || '{}'); }catch(e){} return Object.assign({ owner:'gianlucadecicco75', repo:'gretashouse-pms', branch:'main', token:'' }, g); }
+function salvaGitHub(){
+  const g = Object.assign(ghCfg(), { owner: val('gh-owner').trim(), repo: val('gh-repo').trim(), token: val('gh-token').trim() });
+  localStorage.setItem(LS_GH, JSON.stringify(g)); toast('Collegamento GitHub salvato ✓');
+}
+function ghEsito(t, cls){ document.getElementById('gh-esito').innerHTML = '<span class="' + (cls || '') + '">' + t + '</span>'; }
+async function ghApi(path, opt){
+  const g = ghCfg();
+  const r = await fetch('https://api.github.com/repos/' + g.owner + '/' + g.repo + path, Object.assign({}, opt, {
+    headers: { Authorization: 'Bearer ' + g.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' } }));
+  if(r.status === 401) throw new Error('la chiave GitHub non è valida o è scaduta: creane una nuova');
+  if(r.status === 403) throw new Error('la chiave GitHub non ha il permesso "Contents: Read and write" su questo repository');
+  return r;
+}
+async function provaGitHub(){
+  salvaGitHub();
+  const g = ghCfg();
+  if(!g.token){ ghEsito('Incolla prima la chiave GitHub.', 'neg'); return; }
+  try{
+    ghEsito('⏳ Provo il collegamento…');
+    const r = await ghApi('/contents/casa-affitto.html?ref=' + g.branch);
+    if(r.status === 404) throw new Error('non trovo il repository "' + g.owner + '/' + g.repo + '" o il file casa-affitto.html');
+    if(!r.ok) throw new Error('errore ' + r.status);
+    ghEsito('✅ Collegamento riuscito: posso aggiornare ' + g.owner + '/' + g.repo + '.', 'pos');
+  }catch(e){ ghEsito('❌ ' + esc(e.message), 'neg'); }
+}
+function nomePulito(n){ return n.replace(/\s*\(\d+\)(?=\.[^.]+$)/, ''); }   // "casa-affitto (1).html" -> "casa-affitto.html"
+function bufToBase64(buf){
+  const b = new Uint8Array(buf); let bin = '';
+  for(let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function installaAggiornamento(inp){
+  const files = [...inp.files]; inp.value = '';
+  if(!files.length) return;
+  const g = ghCfg();
+  if(!g.token){ document.getElementById('gh-dettagli').open = true; ghEsito('Prima fai il collegamento a GitHub (una volta sola): apri "Collegamento a GitHub" qui sotto.', 'neg'); return; }
+  // controlli prima di caricare qualunque cosa
+  let buildNuova = '';
+  for(const f of files){
+    const nome = nomePulito(f.name);
+    if(!FILE_AMMESSI.test(nome)){ ghEsito('❌ "' + esc(f.name) + '" non è un file di questo programma: non lo carico (per sicurezza carico solo casa-affitto.html, manifest-casa.json e le icone icona-casa-…).', 'neg'); return; }
+    if(nome === 'casa-affitto.html'){
+      const txt = await f.text();
+      if(!txt.includes('casaAffitto_stato_v1')){ ghEsito('❌ Il file scelto non sembra il programma Casa in affitto.', 'neg'); return; }
+      const m = txt.match(/id="app-build-tag">([^<]*)</); buildNuova = m ? m[1].trim() : '';
+      const attuale = (document.getElementById('app-build-tag').textContent || '').trim();
+      if(buildNuova && buildNuova === attuale && !confirm('Questo file è la stessa versione che stai già usando (' + attuale + '). Caricarlo comunque?')) return;
+    }
+  }
+  try{
+    for(const f of files){
+      const nome = nomePulito(f.name);
+      ghEsito('⏳ Carico ' + esc(nome) + ' su GitHub…');
+      const r0 = await ghApi('/contents/' + encodeURIComponent(nome) + '?ref=' + g.branch);
+      const sha = r0.ok ? (await r0.json()).sha : undefined;
+      const r = await ghApi('/contents/' + encodeURIComponent(nome), { method:'PUT', body: JSON.stringify({
+        message: 'Aggiornamento ' + nome + (buildNuova && nome === 'casa-affitto.html' ? ' (' + buildNuova + ')' : ''),
+        content: bufToBase64(await f.arrayBuffer()), branch: g.branch, sha }) });
+      if(!r.ok){ let t = ''; try{ t = (await r.json()).message; }catch(e){} throw new Error('caricamento di ' + nome + ' non riuscito (' + r.status + (t ? ': ' + t : '') + ')'); }
+    }
+  }catch(e){ ghEsito('❌ ' + esc(e.message), 'neg'); return; }
+  if(!buildNuova){ ghEsito('✅ File caricati su GitHub. Tra 2-3 minuti premi "Aggiorna app".', 'pos'); return; }
+  // aspetto che GitHub lo pubblichi, poi ricarico da solo
+  const inizio = Date.now();
+  const controlla = async () => {
+    const min = Math.floor((Date.now() - inizio) / 60000), sec = Math.floor((Date.now() - inizio) / 1000) % 60;
+    ghEsito('✅ Caricato su GitHub. ⏳ Aspetto che GitHub lo metta online (' + min + ':' + String(sec).padStart(2,'0') + ')… non chiudere la pagina.', 'pos');
+    try{
+      const u = new URL(window.location.href); u.searchParams.set('_agg', Date.now());
+      const txt = await (await fetch(u.toString(), { cache:'no-store' })).text();
+      const m = txt.match(/id="app-build-tag">([^<]*)</);
+      if(m && m[1].trim() === buildNuova){ ghEsito('✅ ' + esc(buildNuova) + ' è online. Ricarico…', 'pos'); setTimeout(() => { window.location.href = u.toString(); }, 800); return; }
+    }catch(e){}
+    if(Date.now() - inizio > 10 * 60000){ ghEsito('Il file è su GitHub ma dopo 10 minuti non è ancora online. Riprova più tardi con "Aggiorna app".', 'warn'); return; }
+    setTimeout(controlla, 10000);
+  };
+  setTimeout(controlla, 5000);
 }
 
 /* ===================== AGGIORNA APP ===================== */
