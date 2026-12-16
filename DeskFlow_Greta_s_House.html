@@ -340,7 +340,7 @@ tr:hover td{background:var(--surface2)}
       <h1>DeskFlow Greta's House</h1>
       <span id="prop-name">La mia struttura</span>
       <span id="utente-corrente-badge" style="display:none;font-size:10.5px;font-weight:700;color:var(--accent);margin-top:2px"></span>
-      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 16/12/2026 · 14:30</span>
+      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 16/12/2026 · 17:55</span>
     </div>
     <button id="btn-refresh-globale" onclick="refreshDatiCorrenti()" title="Aggiorna tutti i dati senza cambiare pagina" style="width:calc(100% - 24px);margin:0 12px 8px;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
       <span id="btn-refresh-icon">🔄</span> Aggiorna dati
@@ -26980,6 +26980,95 @@ function spComprimi(file) {
     img.src = url;
   });
 }
+// ── Lettura automatica della bolletta: estrae testo dal PDF (o dalla foto con OCR) e compila i campi ──
+var SP_FORNITORI = [
+  [/enel\s*energia|\benel\b/i, 'Enel Energia', 'Luce'], [/\beni\s*plenitude|plenitude/i, 'Eni Plenitude', ''], [/edison/i, 'Edison', ''], [/\ba2a\b/i, 'A2A Energia', ''],
+  [/acquedotto\s*pugliese|\baqp\b/i, 'Acquedotto Pugliese', 'Acqua'], [/sorgenia/i, 'Sorgenia', ''], [/\bhera\b/i, 'Hera Comm', ''], [/\biren\b/i, 'Iren', ''], [/\bacea\b/i, 'Acea', ''],
+  [/e\.?on\b/i, 'E.ON', ''], [/octopus/i, 'Octopus Energy', ''], [/engie/i, 'Engie', ''], [/\bsorgenia\b/i, 'Sorgenia', ''],
+  [/\btim\b|telecom\s*italia/i, 'TIM', 'Internet e telefono'], [/vodafone/i, 'Vodafone', 'Internet e telefono'], [/fastweb/i, 'Fastweb', 'Internet e telefono'], [/wind\s*tre|windtre/i, 'WindTre', 'Internet e telefono'],
+  [/iliad/i, 'Iliad', 'Internet e telefono'], [/poste\s*italiane/i, 'Poste Italiane', ''], [/agenzia\s*delle\s*entrate/i, 'Agenzia delle Entrate', '']
+];
+var SP_MESI = { gennaio: 1, febbraio: 2, marzo: 3, aprile: 4, maggio: 5, giugno: 6, luglio: 7, agosto: 8, settembre: 9, ottobre: 10, novembre: 11, dicembre: 12 };
+function spNumIt(s) { var t = String(s).replace(/[^\d.,]/g, ''); if (!t) return 0; if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ''); return parseFloat(t) || 0; }
+function spDataIt(s) {
+  var m = s.match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  m = s.match(/(\d{1,2})\s+(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\s+(\d{4})/i);
+  if (m) return m[3] + '-' + ('0' + SP_MESI[m[2].toLowerCase()]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return '';
+}
+function spParseBolletta(testo) {
+  var t = String(testo || '').replace(/ /g, ' ').replace(/[ \t]+/g, ' '), r = {}, m, i;
+  for (i = 0; i < SP_FORNITORI.length; i++) if (SP_FORNITORI[i][0].test(t)) { r.fornitore = SP_FORNITORI[i][1]; if (SP_FORNITORI[i][2]) r.cat = SP_FORNITORI[i][2]; break; }
+  // categoria dal contenuto
+  var pod = t.match(/\bPOD\b[^A-Z0-9]{0,12}(IT\s?\d{3}\s?E\s?\d{8})/i) || t.match(/\b(IT\d{3}E\d{8})\b/i);
+  var pdr = t.match(/\bPDR\b[^\d]{0,12}(\d{14})/i);
+  if (pod) { r.rif = 'POD ' + pod[1].replace(/\s/g, ''); r.cat = 'Luce'; }
+  else if (pdr) { r.rif = 'PDR ' + pdr[1]; r.cat = 'Gas'; }
+  else if (!r.cat) { if (/energia elettrica|kwh/i.test(t)) r.cat = 'Luce'; else if (/\bgas\b|\bsmc\b|metri cubi/i.test(t)) r.cat = 'Gas'; else if (/servizio idrico|acqua|\bmc\b/i.test(t)) r.cat = 'Acqua'; else if (/internet|fibra|linea/i.test(t)) r.cat = 'Internet e telefono'; }
+  // importo
+  var kw = [/totale\s+da\s+pagare/i, /importo\s+da\s+pagare/i, /totale\s+bolletta/i, /totale\s+fattura/i, /importo\s+totale/i, /totale\s+importo/i, /da\s+pagare/i, /totale\s+documento/i];
+  for (i = 0; i < kw.length && !r.importo; i++) {
+    var re = new RegExp(kw[i].source + '[^\\d]{0,40}?(\\d{1,3}(?:\\.\\d{3})*,\\d{2}|\\d+,\\d{2})', 'i');
+    m = t.match(re); if (m) r.importo = spNumIt(m[1]);
+  }
+  // scadenza
+  m = t.match(/(?:scadenza|scade\s+il|da\s+pagare\s+entro(?:\s+il)?|entro\s+il|pagare\s+entro)[^\d]{0,25}(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}|\d{1,2}\s+[a-zA-Z]+\s+\d{4})/i);
+  if (m) r.scadenza = spDataIt(m[1]);
+  // numero fattura / bolletta
+  m = t.match(/(?:fattura|bolletta)\s*(?:n\.?|nr\.?|numero|n°)\s*[:.]?\s*([A-Z0-9][A-Z0-9\/\-]{5,24})/i) || t.match(/numero\s+(?:fattura|bolletta|documento)\s*[:.]?\s*([A-Z0-9][A-Z0-9\/\-]{5,24})/i);
+  if (m) r.fattura = m[1];
+  // codice avviso PagoPA / codice cliente
+  m = t.match(/codice\s+avviso[^\d]{0,15}((?:\d[ ]?){18})/i); if (m) { r.avviso = m[1].replace(/\s/g, ''); r.pagopa = true; }
+  m = t.match(/codice\s+cliente[^\dA-Z]{0,10}([A-Z0-9]{5,15})/i); if (m && !r.rif) r.rif = 'Cliente ' + m[1];
+  // periodo
+  m = t.match(/periodo\s+(?:di\s+fatturazione|di\s+riferimento)?[^\d]{0,15}(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4})[^\d]{1,12}(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4})/i);
+  if (m) r.periodo = fmtDataPlain(spDataIt(m[1])) + ' – ' + fmtDataPlain(spDataIt(m[2]));
+  return r;
+}
+var _pdfjsLoad = null;
+function spCaricaPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve();
+  if (_pdfjsLoad) return _pdfjsLoad;
+  _pdfjsLoad = new Promise(function(ok, ko) {
+    var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload = function() { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; ok(); };
+    s.onerror = function() { ko(new Error('libreria PDF non raggiungibile')); }; document.head.appendChild(s);
+  });
+  return _pdfjsLoad;
+}
+async function spTestoDaFile(file, isPdf) {
+  if (isPdf) {
+    await spCaricaPdfJs();
+    var doc = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise, out = '';
+    for (var p = 1; p <= Math.min(doc.numPages, 6); p++) { var pg = await doc.getPage(p), c = await pg.getTextContent(); out += c.items.map(function(x) { return x.str; }).join(' ') + '\n'; }
+    if (out.replace(/\s/g, '').length > 80) return out;
+    // PDF scansione (solo immagine): OCR sulla prima pagina
+    var pg1 = await doc.getPage(1), vp = pg1.getViewport({ scale: 2 }), cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+    await pg1.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    await caricaTesseract(); var r0 = await window.Tesseract.recognize(cv, 'ita'); return r0.data.text;
+  }
+  await caricaTesseract(); var r = await window.Tesseract.recognize(file, 'ita'); return r.data.text;
+}
+function spSet(id, val, force) { var el = document.getElementById(id); if (!el || val === undefined || val === '' || val === 0) return false; if (el.value && !force) return false; el.value = val; return true; }
+async function spLeggiBolletta(file, isPdf) {
+  var box = document.getElementById('sp-letto'); if (box) box.innerHTML = '<span style="font-size:12.5px">🔍 Leggo la bolletta per compilare i campi… (' + (isPdf ? 'qualche secondo' : 'una foto può richiedere fino a 30 secondi') + ')</span>';
+  try {
+    var r = spParseBolletta(await spTestoDaFile(file, isPdf)), fatti = [];
+    if (r.pagopa) document.getElementById('sp-tipo').value = 'bollettino'; else if (r.cat && /^(Luce|Gas|Acqua|Internet e telefono)$/.test(r.cat)) document.getElementById('sp-tipo').value = 'bolletta';
+    if (spSet('sp-forn', r.fornitore)) fatti.push('fornitore');
+    if (spSet('sp-cat', r.cat)) fatti.push('categoria');
+    if (spSet('sp-imp', r.importo ? String(r.importo.toFixed(2)) : '')) fatti.push('importo');
+    if (r.scadenza) { document.getElementById('sp-stato').value = 'dapagare'; document.getElementById('sp-data').value = r.scadenza; spStatoCambia(); fatti.push('scadenza'); }
+    if (spSet('sp-fatt', r.fattura)) fatti.push('n. fattura');
+    if (spSet('sp-rif', r.avviso || r.rif)) fatti.push('riferimento');
+    if (spSet('sp-desc', (r.cat ? 'Bolletta ' + r.cat.toLowerCase() : 'Bolletta') + (r.periodo ? ' ' + r.periodo : ''))) fatti.push('descrizione');
+    spTipoCambia();
+    if (box) box.innerHTML = fatti.length ? '<div style="font-size:12.5px;background:#ecfdf3;border:1px solid #86efac;border-radius:6px;padding:7px 9px">✅ Ho compilato: <strong>' + fatti.join(', ') + '</strong>.<br><span style="color:var(--text3)">Controlla bene i dati (soprattutto importo e scadenza) e premi <strong>Aggiungi spesa</strong>. Se è già stata pagata, cambia lo stato in "Già pagata".</span></div>'
+      : '<div style="font-size:12.5px;background:#fff7e6;border:1px solid #fcd34d;border-radius:6px;padding:7px 9px">⚠ Non sono riuscito a riconoscere i dati di questa bolletta: compila i campi a mano.</div>';
+  } catch (err) { console.error(err); if (box) box.innerHTML = '<div style="font-size:12.5px;background:#fff7e6;border:1px solid #fcd34d;border-radius:6px;padding:7px 9px">⚠ Lettura automatica non riuscita (' + cassaEsc(err.message || '') + '). Compila i campi a mano.</div>'; }
+}
+
 async function spCaricaFile(inp) {
   var f = inp.files && inp.files[0]; if (!f) return;
   if (!supabaseClient) { showToast('Supabase non collegato: impossibile caricare il file'); inp.value = ''; return; }
@@ -27001,6 +27090,7 @@ async function spCaricaFile(inp) {
     alert('⚠ Caricamento del file non riuscito.\n\n' + ((err && err.message) || JSON.stringify(err)));
   }
   spUploadInCorso = false; inp.value = ''; spAggiornaBox();
+  if (spAllegato && !spEdit) spLeggiBolletta(f, pdf);
 }
 function spTipoCambia() {
   var t = document.getElementById('sp-tipo').value, cat = document.getElementById('sp-cat'), rif = document.getElementById('sp-rif');
@@ -27087,7 +27177,7 @@ function renderSpese() {
         '<div>' + lab('Pagato con') + '<select id="sp-met" ' + inp + '>' + SP_METODI.map(function(m) { return '<option' + (ed.metodo === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></div>' +
         '<div>' + lab('N. fattura (facoltativo)') + '<input type="text" id="sp-fatt" value="' + cassaEsc(ed.fattura || '') + '" ' + inp + '></div>' +
         '<div style="grid-column:span 2">' + lab('Riferimento pagamento (facoltativo)') + '<input type="text" id="sp-rif" value="' + cassaEsc(ed.rifpag || '') + '" placeholder="' + cassaEsc(SP_TIPO_RIF[ed.tipo || 'bolletta']) + '" ' + inp + '></div>' +
-        '<div style="grid-column:1/-1;border:1px dashed var(--border2);border-radius:8px;padding:10px">' + lab('📎 Allega la bolletta / F24 / bollettino (PDF o foto)') + '<input type="file" id="sp-file" accept="application/pdf,image/*" onchange="spCaricaFile(this)" style="font-size:12.5px"><div id="sp-allegato-box" style="margin-top:8px">' + spBoxAllegato() + '</div></div>' +
+        '<div style="grid-column:1/-1;border:1px dashed var(--border2);border-radius:8px;padding:10px">' + lab('📎 Allega la bolletta / F24 / bollettino (PDF o foto)') + '<input type="file" id="sp-file" accept="application/pdf,image/*" onchange="spCaricaFile(this)" style="font-size:12.5px"><div id="sp-allegato-box" style="margin-top:8px">' + spBoxAllegato() + '</div><div id="sp-letto" style="margin-top:8px"></div></div>' +
         '<div>' + lab('Si ripete?') + '<select id="sp-rip" ' + inp + '>' + Object.keys(SP_RIP).map(function(k) { return '<option value="' + k + '"' + ((ed.rip || '') === k ? ' selected' : '') + '>' + SP_RIP[k] + '</option>'; }).join('') + '</select></div>' +
         '<div>' + lab('Fino al mese (se si ripete)') + '<input type="month" id="sp-fino" value="' + (ed.fino || '') + '" ' + inp + '></div>' +
         '<div style="grid-column:span 2">' + lab('Nota (facoltativa)') + '<input type="text" id="sp-nota" value="' + cassaEsc(ed.nota || '') + '" ' + inp + '></div>' +
