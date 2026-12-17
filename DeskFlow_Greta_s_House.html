@@ -340,7 +340,7 @@ tr:hover td{background:var(--surface2)}
       <h1>DeskFlow Greta's House</h1>
       <span id="prop-name">La mia struttura</span>
       <span id="utente-corrente-badge" style="display:none;font-size:10.5px;font-weight:700;color:var(--accent);margin-top:2px"></span>
-      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 17/12/2026 · 20:05</span>
+      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 17/12/2026 · 20:30</span>
     </div>
     <button id="btn-refresh-globale" onclick="refreshDatiCorrenti()" title="Aggiorna tutti i dati senza cambiare pagina" style="width:calc(100% - 24px);margin:0 12px 8px;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
       <span id="btn-refresh-icon">🔄</span> Aggiorna dati
@@ -14737,7 +14737,7 @@ function renderDashboard() {
         (tod!==today() ? '<button class="btn btn-sm" onclick="cambiaDataDashboard(today())">Torna a oggi</button>' : '') +
       '</div></div>' +
       '<div style="display:flex;gap:8px;align-items:flex-start">' +
-      '<button class="btn" onclick="forzaAggiornamentoApp()" title="Ricarica la pagina scaricando l\'ultima versione del programma da GitHub, ignorando la copia salvata dal browser — la stessa cosa che fa Ctrl+Shift+R">🔄 Aggiorna app</button>' +
+      '<button class="btn" onclick="aggiornaAppApri()" title="Carica il file nuovo e aggiorna il PMS, oppure ricarica l\'ultima versione da GitHub">🔄 Aggiorna app</button>' +
       '<button class="btn btn-primary" onclick="openNuovaPrenotazione()">+ Nuova prenotazione</button>' +
       '</div></div>' +
       '<div class="page-content">' +
@@ -27399,8 +27399,7 @@ function renderSpese() {
     '</div></div></div>';
 }
 
-// ═══ AGGIORNAMENTO DIRETTO DEL PMS SU GITHUB (senza passare dal sito GitHub) ═══
-// Il file nuovo viene scelto dal PC e inviato a GitHub con l'API "contents"; GitHub Pages lo pubblica in 1-2 minuti.
+// ═══ AGGIORNA APP (pulsante della Dashboard): pubblica su GitHub il file nuovo e ricarica quando è online ═══
 // La chiave (token) resta SOLO nel browser di questo dispositivo (localStorage).
 function ghDefault() {
   var h = location.hostname, p = location.pathname.split('/').filter(Boolean);
@@ -27424,34 +27423,44 @@ function ghApi(c, method, body) {
   return fetch(u, { method: method, headers: { 'Authorization': 'Bearer ' + c.token, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 }
 function ghMsg(el, html, col) { var m = document.getElementById(el || 'gh-msg'); if (m) { m.style.color = col || 'var(--text2)'; m.innerHTML = html; } }
-function ghCardHtml() {
-  var c = ghGet(), buildAttuale = (document.getElementById('app-build-tag') || {}).textContent || '';
+function ghSetupHtml(c) {
   var inp = 'style="width:100%;padding:7px;border:1px solid var(--border2);border-radius:6px;font-size:13px"';
-  return '<div class="card" id="imp-sez-aggiorna" style="max-width:500px;flex:1 1 460px"><div class="card-header"><span class="card-title">🔄 Aggiorna il PMS da file</span></div>' +
-    '<div class="modal-body"><div style="font-size:12.5px;color:var(--text3);margin-bottom:10px">Scegli qui il file nuovo che ti mando: il PMS lo pubblica da solo su GitHub. Non devi più aprire il sito GitHub. Dopo 1-2 minuti ricarica la pagina.</div>' +
-    '<div style="font-size:12.5px;margin-bottom:10px">Versione attuale: <strong>' + cassaEsc(buildAttuale.trim()) + '</strong></div>' +
-    '<div id="gh-setup" style="margin-bottom:12px">' + (c.token ? '<span style="font-size:12.5px;color:#15803d">✓ Chiave GitHub salvata su questo dispositivo.</span> <button class="btn btn-sm" onclick="ghMostraSetup(true)">Cambia</button>' : ghSetupHtml(c, inp)) + '</div>' +
-    '<label style="font-size:11px;font-weight:700;display:block;margin-bottom:3px">1) Scegli il file nuovo (.html)</label><input type="file" id="gh-file" accept=".html,text/html" style="font-size:12.5px;margin-bottom:10px;width:100%">' +
-    '<button class="btn btn-primary" onclick="ghPubblica()">🚀 Pubblica la nuova versione</button><div id="gh-msg" style="font-size:12.5px;margin-top:10px;line-height:1.5"></div></div></div>';
-}
-function ghSetupHtml(c, inp) {
-  return '<div style="border:1px dashed var(--border2);border-radius:8px;padding:10px"><div style="font-size:12.5px;margin-bottom:8px"><strong>Solo la prima volta:</strong> serve una "chiave" GitHub (token).<br>' +
-    '1. Vai su github.com → tua foto → <em>Settings</em> → <em>Developer settings</em> → <em>Personal access tokens</em> → <em>Fine-grained tokens</em> → <em>Generate new token</em>.<br>' +
-    '2. Scegli <em>Only select repositories</em> e seleziona SOLO questo sito. In <em>Permissions → Repository permissions</em> metti <em>Contents: Read and write</em>.<br>3. Copia la chiave e incollala qui sotto.</div>' +
+  return '<div style="border:1px dashed var(--border2);border-radius:8px;padding:10px"><div style="font-size:12.5px;margin-bottom:8px"><strong>Solo la prima volta:</strong> serve una "chiave" GitHub (token) che permette al PMS di pubblicare il file.<br>' +
+    'github.com → tua foto → <em>Settings</em> → <em>Developer settings</em> → <em>Fine-grained tokens</em> → <em>Generate new token</em>. Scegli solo il repository del PMS e metti <em>Contents: Read and write</em>.</div>' +
     '<label style="font-size:11px;font-weight:700">Chiave (token)</label><input type="password" id="gh-token" placeholder="github_pat_…" ' + inp + '>' +
     '<div style="display:flex;gap:6px;margin-top:6px"><div style="flex:1"><label style="font-size:11px;font-weight:700">Utente GitHub</label><input id="gh-owner" value="' + cassaEsc(c.owner) + '" ' + inp + '></div><div style="flex:1"><label style="font-size:11px;font-weight:700">Repository</label><input id="gh-repo" value="' + cassaEsc(c.repo) + '" ' + inp + '></div></div>' +
     '<div style="margin-top:6px"><label style="font-size:11px;font-weight:700">Nome del file sul sito</label><input id="gh-path" value="' + cassaEsc(c.path) + '" ' + inp + '></div>' +
-    '<button class="btn btn-sm btn-primary" style="margin-top:8px" onclick="ghSalvaSetup()">💾 Salva</button></div>';
+    '<button class="btn btn-sm btn-primary" style="margin-top:8px" onclick="ghSalvaSetup()">💾 Salva chiave</button></div>';
 }
-function ghMostraSetup() { var c = ghGet(); c.token = ''; document.getElementById('gh-setup').innerHTML = ghSetupHtml(c, 'style="width:100%;padding:7px;border:1px solid var(--border2);border-radius:6px;font-size:13px"'); }
+function aggiornaAppApri(forzaSetup) {
+  var c = ghGet(), build = ((document.getElementById('app-build-tag') || {}).textContent || '').trim();
+  var setup = (c.token && !forzaSetup) ? '<span style="font-size:12.5px;color:#15803d">✓ Chiave GitHub salvata su questo dispositivo.</span> <button class="btn btn-sm" onclick="aggiornaAppApri(true)">Cambia</button>' : ghSetupHtml(c);
+  showModal('🔄 Aggiorna app',
+    '<div style="font-size:12.5px;color:var(--text3);margin-bottom:10px">Scegli il file nuovo che ti mando: il PMS lo pubblica da solo su GitHub e, appena è online, ricarica la pagina. Se non hai nessun file nuovo, usa "Solo ricarica".</div>' +
+    '<div style="font-size:12.5px;margin-bottom:10px">Versione attuale: <strong>' + cassaEsc(build) + '</strong></div>' +
+    '<div style="margin-bottom:12px">' + setup + '</div>' +
+    '<label style="font-size:11px;font-weight:700;display:block;margin-bottom:3px">Scegli il file nuovo (.html)</label><input type="file" id="gh-file" accept=".html,text/html" style="font-size:12.5px;width:100%">' +
+    '<div id="gh-msg" style="font-size:12.5px;margin-top:10px;line-height:1.5"></div>',
+    '<button class="btn" onclick="closeModal()">Chiudi</button><button class="btn" onclick="forzaAggiornamentoApp()" title="Ricarica la pagina scaricando l\'ultima versione da GitHub">↻ Solo ricarica</button><button class="btn btn-primary" id="gh-pub" onclick="ghPubblica()">🚀 Pubblica e aggiorna</button>', '520px');
+}
 function ghSalvaSetup() {
   var t = document.getElementById('gh-token').value.trim(), o = document.getElementById('gh-owner').value.trim(), r = document.getElementById('gh-repo').value.trim(), p = document.getElementById('gh-path').value.trim().replace(/^\/+/, '');
   if (!t || !o || !r || !p) { showToast('Compila chiave, utente, repository e nome file'); return; }
   localStorage.setItem('dfGhCfg', JSON.stringify({ owner: o, repo: r, path: p, branch: 'main', token: t }));
-  showToast('✓ Salvato'); var el = document.getElementById('imp-sez-aggiorna'); if (el) el.outerHTML = ghCardHtml();
+  showToast('✓ Salvato'); aggiornaAppApri();
+}
+async function ghAttendiOnline(bNew) {
+  var url = location.origin + location.pathname;
+  for (var i = 0; i < 27; i++) {
+    ghMsg(null, '⏳ Pubblicato su GitHub. Aspetto che la nuova versione sia online… (' + (i * 10) + ' s)', '#1a73e8');
+    await new Promise(function(ok) { setTimeout(ok, 10000); });
+    try { var r = await fetch(url + '?_chk=' + Date.now(), { cache: 'no-store' }); var tx = await r.text(); if (tx.indexOf(bNew) >= 0) { ghMsg(null, '✅ Nuova versione online (' + cassaEsc(bNew) + '): ricarico…', '#15803d'); setTimeout(forzaAggiornamentoApp, 800); return; } } catch (e) {}
+  }
+  ghMsg(null, '✅ Pubblicato (' + cassaEsc(bNew) + '), ma GitHub ci mette un po\'. Tra un minuto premi "↻ Solo ricarica".', '#b45309');
+  var b = document.getElementById('gh-pub'); if (b) b.disabled = false;
 }
 async function ghPubblica() {
-  var c = ghGet(), f = (document.getElementById('gh-file') || {}).files && document.getElementById('gh-file').files[0];
+  var c = ghGet(), f = (document.getElementById('gh-file') || {}).files && document.getElementById('gh-file').files[0], btn = document.getElementById('gh-pub');
   if (!c.token) { ghMsg(null, '⚠ Prima salva la chiave GitHub (riquadro sopra).', '#a61e1e'); return; }
   if (!f) { ghMsg(null, '⚠ Scegli prima il file nuovo.', '#a61e1e'); return; }
   try {
@@ -27461,20 +27470,21 @@ async function ghPubblica() {
     if (!/<\/html>\s*$/i.test(txt) || !/DeskFlow/i.test(txt)) { ghMsg(null, '⚠ Questo file non sembra un PMS DeskFlow completo. Non pubblico.', '#a61e1e'); return; }
     if (tNew.trim() !== tOld.trim()) { ghMsg(null, '⚠ Questo file è per un\'altra struttura ("' + cassaEsc(tNew) + '"), qui serve "' + cassaEsc(tOld) + '". Non pubblico.', '#a61e1e'); return; }
     var bNew = (txt.match(/Build \d\d\/\d\d\/\d{4} · \d\d:\d\d/) || ['sconosciuta'])[0], bOld = ((document.getElementById('app-build-tag') || {}).textContent || '').trim();
-    if (!confirm('Pubblico questa versione?\n\nAttuale: ' + bOld + '\nNuova: ' + bNew + '\n\nIl sito si aggiorna in 1-2 minuti.')) { ghMsg(null, 'Annullato.'); return; }
+    if (bOld.indexOf(bNew) >= 0) { if (!confirm('Questo file ha la stessa versione di quella attuale (' + bNew + '). Pubblico lo stesso?')) { ghMsg(null, 'Annullato.'); return; } }
+    else if (!confirm('Pubblico questa versione?\n\nAttuale: ' + bOld + '\nNuova: ' + bNew)) { ghMsg(null, 'Annullato.'); return; }
+    if (btn) btn.disabled = true;
     ghMsg(null, '⏳ Controllo il file attuale su GitHub…');
     var r1 = await ghApi(c, 'GET'), sha;
-    if (r1.status === 401 || r1.status === 403) throw new Error('La chiave non è valida o non ha il permesso "Contents: Read and write" su questo sito.');
-    if (r1.status === 404) { if (!confirm('Il file "' + c.path + '" non esiste ancora su GitHub. Lo creo?')) { ghMsg(null, 'Annullato.'); return; } }
+    if (r1.status === 401 || r1.status === 403) throw new Error('GitHub ha risposto ' + r1.status + ': la chiave non è valida, è scaduta o non ha il permesso "Contents: Read and write" su questo repository.');
+    if (r1.status === 404) { if (!confirm('Il file "' + c.path + '" non esiste ancora su GitHub. Lo creo?')) { ghMsg(null, 'Annullato.'); if (btn) btn.disabled = false; return; } }
     else if (!r1.ok) throw new Error('GitHub ha risposto ' + r1.status);
     else sha = (await r1.json()).sha;
     ghMsg(null, '⏳ Invio a GitHub…');
     var body = { message: 'Aggiornamento PMS ' + bNew, content: ghUtf8b64(buf), branch: c.branch }; if (sha) body.sha = sha;
     var r2 = await ghApi(c, 'PUT', body);
     if (!r2.ok) { var e = {}; try { e = await r2.json(); } catch (x) {} throw new Error((e.message || ('GitHub ha risposto ' + r2.status))); }
-    ghMsg(null, '✅ <strong>Pubblicato!</strong> Versione ' + cassaEsc(bNew) + '. Tra 1-2 minuti chiudi e riapri la pagina (o premi Ctrl+F5) per vedere la novità.', '#15803d');
-    document.getElementById('gh-file').value = '';
-  } catch (err) { console.error(err); ghMsg(null, '⚠ Non riuscito: ' + cassaEsc(err.message || String(err)), '#a61e1e'); }
+    await ghAttendiOnline(bNew);
+  } catch (err) { console.error(err); ghMsg(null, '⚠ Non riuscito: ' + cassaEsc(err.message || String(err)), '#a61e1e'); if (btn) btn.disabled = false; }
 }
 
 function swGalleryRowHTML() {
@@ -31562,8 +31572,6 @@ function renderImpostazioni() {
           </div>
         </div>
       </div>
-
-      ${ghCardHtml()}
 
       <div class="card" id="imp-sez-18" style="max-width:500px;flex:1 1 460px">
         <div class="card-header"><span class="card-title">Sincronizzazione multi-PC (Supabase)</span></div>
