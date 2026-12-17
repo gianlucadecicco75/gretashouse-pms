@@ -340,7 +340,7 @@ tr:hover td{background:var(--surface2)}
       <h1>DeskFlow Greta's House</h1>
       <span id="prop-name">La mia struttura</span>
       <span id="utente-corrente-badge" style="display:none;font-size:10.5px;font-weight:700;color:var(--accent);margin-top:2px"></span>
-      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 17/12/2026 · 21:40</span>
+      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 17/12/2026 · 22:30</span>
     </div>
     <button id="btn-refresh-globale" onclick="refreshDatiCorrenti()" title="Aggiorna tutti i dati senza cambiare pagina" style="width:calc(100% - 24px);margin:0 12px 8px;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
       <span id="btn-refresh-icon">🔄</span> Aggiorna dati
@@ -28269,6 +28269,12 @@ function renderListino() {
       '<select onchange="livCambiaGiorno(\''+ds+'\', this.value); setTimeout(renderListino, 0);" title="Livello tariffario per questo giorno — se hai selezionato un periodo (Da → A), si applica a tutto il periodo" '+
       'style="width:'+(COL-10)+'px;text-align:center;padding:2px 1px;font-size:10px;border:.5px solid var(--border2);border-radius:4px;background:var(--surface);font-weight:'+(livId?'700':'400')+';color:'+(livId?'var(--accent)':'var(--text3)')+'">'+opzioni+'</select></th>';
   }).join('');
+  // Dati per la riga "Prezzo consigliato" (sola lettura): stessa formula della pagina "Prezzo consigliato", calcolata una volta per tutto il periodo mostrato
+  var revCfgLst = getRevenueConfig();
+  var lstDalRev = fmt(allDays[0]), lstAlRev = fmt(allDays[allDays.length-1]);
+  var lstFatturatoAttualeRev = DB.get('bookings').filter(function(b){return b.status!=='cancellata' && b.checkin<lstAlRev && b.checkout>lstDalRev;}).reduce(function(s,b){return s+(Number(b.totalPrice)||0);},0);
+  var lstObiettivoRev = Number(revCfgLst.fatturatoObiettivo)||0;
+  var lstGapPctRev = lstObiettivoRev>0 ? Math.max(0, Math.min(30, Math.round((lstObiettivoRev-lstFatturatoAttualeRev)/lstObiettivoRev*100))) : 0;
   var body='';
   var currentCat=null;
   var catConPrezziGiaResi={};
@@ -28319,6 +28325,25 @@ function renderListino() {
         }).join('');
         body+='<tr><td colspan="2" style="padding:2px 8px;background:var(--surface2);border-bottom:1px solid var(--border2);position:sticky;left:0;z-index:3;border-right:1px solid var(--border2);font-size:8px;color:var(--text3);text-transform:uppercase">🎚 Livello ↴</td>'+livCells+'</tr>';
       }
+
+      // Riga "Prezzo consigliato" (sola lettura) — stessa formula della pagina "Prezzo consigliato", per confrontare al volo il prezzo
+      // impostato con quello suggerito. Verde/rosso: suggerito sopra/sotto il prezzo base; 🔒 = alzato al prezzo minimo dei costi. Passa il mouse per il dettaglio.
+      (function(){
+        var repRoomPC = roomsTipo[0];
+        if (!repRoomPC) return;
+        var pcCells = allDays.map(function(d){
+          var ds=fmt(d);
+          var occPC=calcolaOccupazione(ds);
+          var spintaPC=(occPC>50)?lstGapPctRev:0;
+          var calcPC=calcolaPrezzoConsigliato(repRoomPC, ds, revCfgLst, spintaPC);
+          if(!calcPC) return '<td style="padding:2px 1px;border-left:.5px solid var(--border);border-bottom:1px solid var(--border2);background:var(--surface2)"></td>';
+          var diffPC = calcPC.base>0 ? Math.round((calcPC.suggerito-calcPC.base)/calcPC.base*100) : 0;
+          var detailPC=(calcPC.extraNote?calcPC.extraNote+' · ':'')+'Base '+fmtCurrency(calcPC.base)+' · Occ. '+calcPC.occ+'%'+(calcPC.weekend?' · Weekend +'+calcPC.weekendAdj+'%':'')+(calcPC.eventAdj?' · Eventi '+(calcPC.eventAdj>=0?'+':'')+calcPC.eventAdj+'%':'');
+          return '<td style="padding:2px 1px;border-left:.5px solid var(--border);border-bottom:1px solid var(--border2);background:var(--surface2);text-align:center" title="'+detailPC.replace(/"/g,'&quot;')+'">'+
+            '<span style="font-size:10px;font-weight:700;color:'+(diffPC>0?'var(--green)':diffPC<0?'var(--red)':'var(--text3)')+'">'+fmtCurrency(calcPC.suggerito)+(calcPC.alzatoMinimo?'🔒':'')+'</span></td>';
+        }).join('');
+        body+='<tr><td colspan="2" style="padding:2px 8px;background:var(--surface2);border-bottom:1px solid var(--border2);position:sticky;left:0;z-index:3;border-right:1px solid var(--border2);font-size:8px;color:var(--text3);text-transform:uppercase">💡 Prezzo consigliato ↴</td>'+pcCells+'</tr>';
+      })();
 
       // Riga "Camere libere" — conteggio reale (prenotazioni + blocchi singola camera + chiusura
       // generale), la stessa logica usata per mandare i dati a Hostex — utile per decidere il
