@@ -340,7 +340,7 @@ tr:hover td{background:var(--surface2)}
       <h1>DeskFlow Greta's House</h1>
       <span id="prop-name">La mia struttura</span>
       <span id="utente-corrente-badge" style="display:none;font-size:10.5px;font-weight:700;color:var(--accent);margin-top:2px"></span>
-      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 17/12/2026 · 20:30</span>
+      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 17/12/2026 · 21:00</span>
     </div>
     <button id="btn-refresh-globale" onclick="refreshDatiCorrenti()" title="Aggiorna tutti i dati senza cambiare pagina" style="width:calc(100% - 24px);margin:0 12px 8px;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
       <span id="btn-refresh-icon">🔄</span> Aggiorna dati
@@ -26948,6 +26948,8 @@ var SP_TIPO_RIF = { bolletta: 'N. cliente / POD / PDR', f24: 'Codice tributo e p
 var spAllegato = null;
 var SP_METODI = ['Bonifico', 'Contanti', 'Carta', 'Addebito in conto', 'Altro'];
 var SP_RIP = { '': 'Una volta sola', mensile: 'Ogni mese', bimestrale: 'Ogni 2 mesi', trimestrale: 'Ogni 3 mesi', annuale: 'Ogni anno' };
+var spCatAperte = {};
+function spCatToggle(el, enc) { var c = decodeURIComponent(enc), d = el.nextElementSibling, ap = d.style.display === 'none'; d.style.display = ap ? 'block' : 'none'; spCatAperte[c] = ap; var fr = el.querySelector('.sp-freccia'); if (fr) fr.textContent = ap ? '▼' : '▶'; }
 var spAnno = null, spEdit = null, spFiltro = { cat: '', q: '' };
 function speseGet() { var d = DB.getObj('spese', null); if (!d || typeof d !== 'object') d = {}; d.voci = d.voci || []; return d; }
 function speseSalvaDati(d) { DB.setObj('spese', d); }
@@ -27358,7 +27360,12 @@ function renderSpese() {
         '<td style="padding:4px 6px"><div style="height:6px;background:#bbf7d0;border-radius:3px;width:' + Math.round(e / maxM * 100) + '%"></div><div style="height:6px;margin-top:2px;background:#fca5a5;border-radius:3px;width:' + Math.round(s / maxM * 100) + '%"></div></td></tr>';
     }).join('') + '</table></div>';
   var perCatHtml = cats.length ? cats.map(function(c) {
-    return '<div style="margin-bottom:7px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>' + cassaEsc(c) + '</span><strong>' + spFmt(perCat[c]) + ' <span style="color:var(--text3);font-weight:500">(' + Math.round(perCat[c] / totAnno * 100) + '%)</span></strong></div><div style="height:6px;background:var(--surface2);border-radius:3px;margin-top:2px"><div style="height:6px;border-radius:3px;background:#f59e0b;width:' + Math.round(perCat[c] / totAnno * 100) + '%"></div></div></div>';
+    var voci = oc.filter(function(o) { return (o.v.cat || 'Altro') === c; }), aperta = !!spCatAperte[c], pc = totAnno ? Math.round(perCat[c] / totAnno * 100) : 0;
+    var dett = voci.map(function(o) {
+      var v = o.v;
+      return '<div style="display:flex;gap:8px;align-items:baseline;padding:5px 4px;border-top:1px solid var(--border);font-size:12.5px"><span style="white-space:nowrap;color:var(--text3);min-width:78px">' + fmtDate(o.data) + (v.rip ? ' 🔁' : '') + '</span><span style="flex:1;min-width:0">' + spBadgeStatoHtml(v).replace('<br>', ' ') + cassaEsc(v.desc || v.cat) + (v.fornitore ? ' <span style="color:var(--text3)">— ' + cassaEsc(v.fornitore) + '</span>' : '') + (v.allegato && v.allegato.url ? ' <a href="' + cassaEsc(v.allegato.url) + '" target="_blank" rel="noopener" title="Apri il documento">📎</a>' : '') + '</span><strong style="white-space:nowrap">' + spFmt(o.importo) + '</strong><button class="btn btn-sm" title="Modifica" onclick="spModifica(\'' + v.id + '\')">✎</button></div>';
+    }).join('');
+    return '<div style="margin-bottom:7px"><div onclick="spCatToggle(this,\'' + encodeURIComponent(c) + '\')" style="cursor:pointer"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span><span class="sp-freccia" style="display:inline-block;width:14px;color:var(--text3)">' + (aperta ? '▼' : '▶') + '</span>' + cassaEsc(c) + ' <span style="color:var(--text3)">(' + voci.length + ')</span></span><strong>' + spFmt(perCat[c]) + ' <span style="color:var(--text3);font-weight:500">(' + pc + '%)</span></strong></div><div style="height:6px;background:var(--surface2);border-radius:3px;margin-top:2px"><div style="height:6px;border-radius:3px;background:#f59e0b;width:' + pc + '%"></div></div></div><div class="sp-dett" style="display:' + (aperta ? 'block' : 'none') + ';margin:6px 0 4px 14px;background:var(--surface2);border-radius:6px;padding:2px 8px">' + dett + '</div></div>';
   }).join('') : '<div style="color:var(--text3);font-size:13px">Nessuna spesa registrata per il ' + anno + '.</div>';
   var q = (spFiltro.q || '').toLowerCase();
   var lista = oc.filter(function(o) { return (!spFiltro.cat || o.v.cat === spFiltro.cat) && (!q || ((o.v.desc || '') + ' ' + (o.v.fornitore || '') + ' ' + (o.v.cat || '') + ' ' + (o.v.fattura || '')).toLowerCase().indexOf(q) >= 0); }).reverse();
