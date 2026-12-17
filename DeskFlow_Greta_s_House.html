@@ -340,7 +340,7 @@ tr:hover td{background:var(--surface2)}
       <h1>DeskFlow Greta's House</h1>
       <span id="prop-name">La mia struttura</span>
       <span id="utente-corrente-badge" style="display:none;font-size:10.5px;font-weight:700;color:var(--accent);margin-top:2px"></span>
-      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 16/12/2026 · 21:10</span>
+      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 17/12/2026 · 19:10</span>
     </div>
     <button id="btn-refresh-globale" onclick="refreshDatiCorrenti()" title="Aggiorna tutti i dati senza cambiare pagina" style="width:calc(100% - 24px);margin:0 12px 8px;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
       <span id="btn-refresh-icon">🔄</span> Aggiorna dati
@@ -25265,6 +25265,69 @@ function stampaScheda(guestId) {
 // pagina Report, spostato come primo tab per non perdere nulla.
 // ══════════════════════════════════════════════════════════════════════════
 var repTab = 'panoramica';
+// ═══ REPORT › STATISTICHE: occupazione, ADR, RevPAR, confronto anno scorso, canali ═══
+var repStatAnno = 0;
+function repStatCambia(d) { repStatAnno = (repStatAnno || parseInt(today().slice(0, 4))) + d; renderReport(); }
+function rsNotti(b, da, a) { // notti della prenotazione tra da (incluso) e a (escluso)
+  var s = b.checkin > da ? b.checkin : da, e = b.checkout < a ? b.checkout : a; if (e <= s) return 0;
+  return Math.round((parseLD(e) - parseLD(s)) / 86400000);
+}
+function rsCalcolaAnno(anno, stanze) {
+  var bks = (DB.get('bookings') || []).filter(function(b) { return b && b.status !== 'cancellata' && !b.escludiConteggi && b.checkin && b.checkout; });
+  var mesi = [], oggi = today();
+  for (var i = 1; i <= 12; i++) {
+    var m = anno + '-' + ('0' + i).slice(-2), nG = new Date(anno, i, 0).getDate(), da = m + '-01', a = i === 12 ? (anno + 1) + '-01-01' : anno + '-' + ('0' + (i + 1)).slice(-2) + '-01';
+    var notti = 0, inc = 0;
+    bks.forEach(function(b) { var n = rsNotti(b, da, a); if (!n) return; var nn = Math.max(1, Math.round((parseLD(b.checkout) - parseLD(b.checkin)) / 86400000)); notti += n; inc += (parseFloat(b.totalPrice) || 0) * n / nn; });
+    var disp = stanze * nG, futuro = da > oggi, parz = !futuro && a > oggi;
+    mesi.push({ m: m, notti: notti, inc: inc, disp: disp, occ: disp ? notti / disp * 100 : 0, adr: notti ? inc / notti : 0, revpar: disp ? inc / disp : 0, futuro: futuro, parz: parz });
+  }
+  return mesi;
+}
+function repRenderStatistiche(body) {
+  var anno = repStatAnno || parseInt(today().slice(0, 4)), stanze = getRooms().filter(function(r) { return r.status === 'disponibile'; }).length || 1;
+  var cur = rsCalcolaAnno(anno, stanze), prev = rsCalcolaAnno(anno - 1, stanze), oggi = today(), comm = (cassaGet().comm || {});
+  var f0 = function(n) { return n ? Math.round(n).toLocaleString('it-IT') : '—'; }, f1 = function(n) { return n ? n.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—'; };
+  var cons = cur.filter(function(x) { return !x.futuro; }), sum = function(arr, k) { return arr.reduce(function(a, x) { return a + x[k]; }, 0); };
+  // consuntivo fino a ieri per le card
+  var cut = anno < parseInt(oggi.slice(0, 4)) ? (anno + 1) + '-01-01' : (anno > parseInt(oggi.slice(0, 4)) ? anno + '-01-01' : oggi);
+  var bks = (DB.get('bookings') || []).filter(function(b) { return b && b.status !== 'cancellata' && !b.escludiConteggi && b.checkin && b.checkout; });
+  var nC = 0, iC = 0; bks.forEach(function(b) { var n = rsNotti(b, anno + '-01-01', cut); if (!n) return; var nn = Math.max(1, Math.round((parseLD(b.checkout) - parseLD(b.checkin)) / 86400000)); nC += n; iC += (parseFloat(b.totalPrice) || 0) * n / nn; });
+  var gC = Math.max(0, Math.round((parseLD(cut) - parseLD(anno + '-01-01')) / 86400000)), dC = gC * stanze;
+  var card = function(t, v, sub, col) { return '<div style="flex:1 1 150px;background:var(--surface);border:1px solid var(--border2);border-radius:10px;border-top:4px solid ' + col + ';padding:12px 14px"><div style="font-size:11px;color:var(--text3)">' + t + '</div><div style="font-size:20px;font-weight:800;margin-top:2px">' + v + '</div>' + (sub ? '<div style="font-size:11px;color:var(--text3);margin-top:2px">' + sub + '</div>' : '') + '</div>'; };
+  var delta = function(a, b) { if (!b) return ''; var d = (a - b) / b * 100; return '<span style="font-size:10.5px;color:' + (d >= 0 ? '#1b6b34' : '#a61e1e') + '">' + (d >= 0 ? '▲' : '▼') + Math.abs(Math.round(d)) + '%</span>'; };
+  var righe = cur.map(function(x, i) {
+    var p = prev[i], st = x.futuro ? 'color:var(--text3);' : '';
+    return '<tr style="border-top:1px solid var(--border);' + st + '"><td style="padding:5px 8px;font-weight:600">' + CP_MESI[i] + (x.futuro ? ' <span style="font-size:10px">(sul libro)</span>' : (x.parz ? ' <span style="font-size:10px">(in corso)</span>' : '')) + '</td>' +
+      '<td style="text-align:right;padding:5px 8px">' + (x.notti || '—') + '</td><td style="text-align:right;padding:5px 8px;font-weight:700">' + f0(x.occ) + (x.notti ? '%' : '') + '</td><td style="text-align:right;padding:5px 8px">' + f0(x.adr) + (x.adr ? ' €' : '') + '</td><td style="text-align:right;padding:5px 8px">' + f1(x.revpar) + (x.revpar ? ' €' : '') + '</td>' +
+      '<td style="text-align:right;padding:5px 8px;font-weight:700">' + f0(x.inc) + (x.inc ? ' €' : '') + '</td><td style="text-align:right;padding:5px 8px;color:var(--text3)">' + f0(p.inc) + (p.inc ? ' €' : '') + ' ' + delta(x.inc, p.inc) + '</td><td style="text-align:right;padding:5px 8px;color:var(--text3)">' + f0(p.occ) + (p.notti ? '%' : '') + '</td></tr>';
+  }).join('');
+  // canali
+  var canali = {};
+  bks.forEach(function(b) {
+    if (b.checkin.slice(0, 4) !== String(anno)) return;
+    var k = b.source || 'Diretta / altro', c = canali[k] = canali[k] || { n: 0, notti: 0, inc: 0, lead: 0, nl: 0 };
+    var notti = Math.max(1, Math.round((parseLD(b.checkout) - parseLD(b.checkin)) / 86400000)); c.n++; c.notti += notti; c.inc += parseFloat(b.totalPrice) || 0;
+    if (b.createdAt) { var l = Math.round((parseLD(b.checkin) - parseLD(b.createdAt.slice(0, 10))) / 86400000); if (l >= 0 && l < 700) { c.lead += l; c.nl++; } }
+  });
+  var chiavi = Object.keys(canali).sort(function(a, b) { return canali[b].inc - canali[a].inc; }), tot = { n: 0, notti: 0, inc: 0, com: 0 };
+  var rc = chiavi.map(function(k) {
+    var c = canali[k], pct = parseFloat(comm[k]) || 0, com = c.inc * pct / 100, net = c.inc - com; tot.n += c.n; tot.notti += c.notti; tot.inc += c.inc; tot.com += com;
+    return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px 8px;font-weight:600">' + cassaEsc(k) + '</td><td style="text-align:right;padding:5px 8px">' + c.n + '</td><td style="text-align:right;padding:5px 8px">' + c.notti + '</td><td style="text-align:right;padding:5px 8px">' + (c.n ? (c.notti / c.n).toFixed(1).replace('.', ',') : '—') + '</td><td style="text-align:right;padding:5px 8px">' + f0(c.inc) + ' €</td><td style="text-align:right;padding:5px 8px;color:#a61e1e">' + (pct ? '−' + f0(com) + ' € (' + pct + '%)' : '—') + '</td><td style="text-align:right;padding:5px 8px;font-weight:700">' + f0(net) + ' €</td><td style="text-align:right;padding:5px 8px">' + f0(c.notti ? net / c.notti : 0) + ' €</td><td style="text-align:right;padding:5px 8px;color:var(--text3)">' + (c.nl ? Math.round(c.lead / c.nl) + ' gg' : '—') + '</td></tr>';
+  }).join('');
+  var yb = '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><button class="btn btn-sm" onclick="repStatCambia(-1)">◀</button><div style="font-weight:800;font-size:18px;min-width:70px;text-align:center">' + anno + '</div><button class="btn btn-sm" onclick="repStatCambia(1)">▶</button><span style="font-size:12px;color:var(--text3)">Camere vendibili: ' + stanze + '</span></div>';
+  body.innerHTML = yb + '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">' +
+    card('Occupazione', dC ? f0(nC / dC * 100) + '%' : '—', nC + ' notti su ' + dC + ' disponibili' + (cut === oggi ? ' (fino a ieri)' : ''), '#1a73e8') +
+    card('ADR · prezzo medio a notte', nC ? f0(iC / nC) + ' €' : '—', 'incasso ÷ notti vendute', '#8b5cf6') +
+    card('RevPAR · incasso per notte disponibile', dC ? f1(iC / dC) + ' €' : '—', 'ADR × occupazione', '#16a34a') +
+    card('Incasso soggiorni ' + (cut === oggi ? 'finora' : 'anno'), f0(iC) + ' €', 'senza tassa di soggiorno', '#f59e0b') +
+    card('Incasso totale (con il già prenotato)', f0(sum(cur, 'inc')) + ' €', 'anno scorso: ' + f0(sum(prev, 'inc')) + ' € ' + delta(sum(cur, 'inc'), sum(prev, 'inc')), '#ef4444') + '</div>' +
+    '<div class="card" style="margin-bottom:16px"><div class="card-header"><span class="card-title">📅 Mese per mese, con confronto anno scorso</span></div><div class="modal-body" style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;width:100%"><tr style="color:var(--text3);text-align:right"><th style="text-align:left;padding:5px 8px">Mese</th><th style="padding:5px 8px">Notti vendute</th><th style="padding:5px 8px">Occupazione</th><th style="padding:5px 8px">ADR</th><th style="padding:5px 8px">RevPAR</th><th style="padding:5px 8px">Incasso</th><th style="padding:5px 8px">Incasso ' + (anno - 1) + '</th><th style="padding:5px 8px">Occ. ' + (anno - 1) + '</th></tr>' + righe + '<tr style="border-top:2px solid var(--border2);font-weight:800"><td style="padding:6px 8px">Totale</td><td style="text-align:right;padding:6px 8px">' + sum(cur, 'notti') + '</td><td></td><td></td><td></td><td style="text-align:right;padding:6px 8px">' + f0(sum(cur, 'inc')) + ' €</td><td style="text-align:right;padding:6px 8px;color:var(--text3)">' + f0(sum(prev, 'inc')) + ' €</td><td></td></tr></table><div style="font-size:11.5px;color:var(--text3);margin-top:8px">I mesi "sul libro" sono solo ciò che è già prenotato: l\'occupazione crescerà con nuove prenotazioni. Freccia verde/rossa = rispetto allo stesso mese dell\'anno scorso.</div></div></div>' +
+    '<div class="card"><div class="card-header"><span class="card-title">🧭 Quanto rende ogni canale (prenotazioni con arrivo nel ' + anno + ')</span></div><div class="modal-body" style="overflow-x:auto">' + (chiavi.length ? '<table style="border-collapse:collapse;font-size:13px;width:100%"><tr style="color:var(--text3);text-align:right"><th style="text-align:left;padding:5px 8px">Canale</th><th style="padding:5px 8px">Prenotazioni</th><th style="padding:5px 8px">Notti</th><th style="padding:5px 8px">Notti medie</th><th style="padding:5px 8px">Incasso lordo</th><th style="padding:5px 8px">Commissione</th><th style="padding:5px 8px">Netto</th><th style="padding:5px 8px">Netto a notte</th><th style="padding:5px 8px">Anticipo medio</th></tr>' + rc +
+      '<tr style="border-top:2px solid var(--border2);font-weight:800"><td style="padding:6px 8px">Totale</td><td style="text-align:right;padding:6px 8px">' + tot.n + '</td><td style="text-align:right;padding:6px 8px">' + tot.notti + '</td><td></td><td style="text-align:right;padding:6px 8px">' + f0(tot.inc) + ' €</td><td style="text-align:right;padding:6px 8px;color:#a61e1e">−' + f0(tot.com) + ' €</td><td style="text-align:right;padding:6px 8px">' + f0(tot.inc - tot.com) + ' €</td><td style="text-align:right;padding:6px 8px">' + f0(tot.notti ? (tot.inc - tot.com) / tot.notti : 0) + ' €</td><td></td></tr></table>' : '<div style="color:var(--text3);font-size:13px">Nessuna prenotazione con arrivo nel ' + anno + '.</div>') +
+    '<div style="font-size:11.5px;color:var(--text3);margin-top:8px">Le commissioni sono quelle scritte in Previsione di cassa (% per canale). "Netto a notte" ti dice quanto ti resta davvero da ogni canale: confrontalo con il prezzo minimo del Piano spese. L\'anticipo medio usa la data in cui la prenotazione è stata inserita: per prenotazioni importate può essere impreciso.</div></div></div>';
+}
+
 function repSwitchTab(tab){ repTab = tab; renderReport(); }
 
 function renderReport() {
@@ -25273,7 +25336,8 @@ function renderReport() {
     ['produzione','Produzione Giornaliera'],
     ['revenue','Revenue'],
     ['nazionalita','Report Nazionalità'],
-    ['pickup','📈 Pickup']
+    ['pickup','📈 Pickup'],
+    ['statistiche','📊 Statistiche']
   ];
   var tabBar = '<div style="display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:16px;flex-wrap:wrap">' +
     tabs.map(function(t){
@@ -25292,6 +25356,7 @@ function renderReport() {
   else if (repTab==='revenue') repRenderRevenue(body);
   else if (repTab==='nazionalita') repRenderNazionalita(body);
   else if (repTab==='pickup') repRenderPickup(body);
+  else if (repTab==='statistiche') repRenderStatistiche(body);
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -27180,11 +27245,12 @@ function spPrezziPeriodo(anno) {
     var somma = 0, n = 0; rooms.forEach(function(room) { for (var d = 1; d <= nG; d++) { var pr = 0; try { pr = getPrezzoListino(room.id, 2, m + '-' + ('0' + d).slice(-2), 'standard') || 0; } catch (e) {} if (pr > 0) { somma += pr; n++; } } });
     var listino = n ? somma / n : 0, occ = (occM[m.slice(5)] !== undefined && occM[m.slice(5)] !== '') ? parseFloat(occM[m.slice(5)]) : be.occ;
     var vend = camere * nG * (listino ? occ / 100 : 0);
-    costiAnno += costi; base += listino * vend; out.push({ m: m, costi: costi, listino: listino, occ: occ, vend: vend });
+    var det = {}; voci.concat(['comm']).forEach(function(k) { det[k] = (k === 'comm' || (be[k] && r.righe[k])) ? ((r.righe[k] || {})[m] || 0) : 0; });
+    costiAnno += costi; base += listino * vend; out.push({ m: m, costi: costi, listino: listino, occ: occ, vend: vend, reale: r.righe.entrate[m] || 0, det: det });
   });
   var k0 = base ? costiAnno / (1 - comm / 100) / base : 0, k1 = base ? costiAnno / (1 - comm / 100) / (1 - utile / 100) / base : 0;
   out.forEach(function(x) { x.min = x.listino * k0; x.cons = x.listino * k1; });
-  return { righe: out, costiAnno: costiAnno, comm: comm, utile: utile, k0: k0, k1: k1, incassoListino: base, margine: base * (1 - comm / 100) - costiAnno };
+  return { righe: out, realeAnno: out.reduce(function(a, x) { return a + x.reale; }, 0), costiAnno: costiAnno, comm: comm, utile: utile, k0: k0, k1: k1, incassoListino: base, margine: base * (1 - comm / 100) - costiAnno };
 }
 function spOccMese(mm, v) { var c = cassaGet(); if (!c.be) c.be = {}; if (!c.be.occMese) c.be.occMese = {}; if (v === '' || v === null) delete c.be.occMese[mm]; else c.be.occMese[mm] = parseFloat(v) || 0; cassaSalva(c); renderSpese(); }
 function spControlloHtml(anno) {
@@ -27208,6 +27274,13 @@ function spControlloHtml(anno) {
     (av.length ? av.map(function(a) { return '<div style="margin-bottom:6px">' + a[0] + ' ' + a[1] + '</div>'; }).join('') : '✅ Tutto a posto: nessuna spesa scaduta, nessun doppio conteggio, nessun mese vuoto.') +
     '<div style="margin-top:8px;font-size:11.5px;color:var(--text3)">Tutte le spese registrate (pagate e da pagare, anche ripetute) entrano nel costo minimo della camera e nella Previsione di cassa.</div></div></div>';
 }
+
+function spDettaglioCostiHtml(pp) {
+  var nomi = { spese: 'Spese registrate', stime: 'Spese stimate', fisso: 'Costi fissi (Prev. cassa)', altro: 'Altri costi (Prev. cassa)', f24: 'F24 (Prev. cassa)', iva: 'IVA (Prev. cassa)' }, ks = Object.keys(nomi).filter(function(k) { return pp.righe.some(function(x) { return x.det[k]; }); });
+  if (!ks.length) return '';
+  return '<div style="margin-top:14px;font-weight:700;font-size:13px">Da cosa sono fatti i costi di ogni mese</div><div style="overflow-x:auto;border:1px solid var(--border2);border-radius:8px;margin-top:6px"><table style="border-collapse:collapse;font-size:12.5px;width:100%"><tr style="background:var(--surface2)"><th style="padding:6px 7px;text-align:left">Mese</th>' + ks.map(function(k) { return '<th style="padding:6px 7px;text-align:right">' + nomi[k] + '</th>'; }).join('') + '<th style="padding:6px 7px;text-align:right">Totale</th></tr>' +
+    pp.righe.map(function(x) { return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px 7px;font-weight:600">' + cassaMeseTesto(x.m) + '</td>' + ks.map(function(k) { return '<td style="padding:5px 7px;text-align:right">' + cassaNum(x.det[k]) + '</td>'; }).join('') + '<td style="padding:5px 7px;text-align:right;font-weight:800">' + cassaNum(x.costi) + '</td></tr>'; }).join('') + '</table></div><div style="font-size:11.5px;color:var(--text3);margin-top:6px">Se un importo non ti torna, apri il Registro spese e controlla quella voce (o le voci "Costi fissi / Altri costi" nella Previsione di cassa: potrebbero contare la stessa spesa due volte).</div>';
+}
 function renderSpesePiano() {
   var el = document.getElementById('page-spese'); if (!el) return;
   var anno = spAnnoCorrente(), d = spPianoDati(anno), n0 = cassaNum, c = cassaGet(), be = cassaBeDefault(c);
@@ -27229,10 +27302,10 @@ function renderSpesePiano() {
   var inpS = 'style="padding:5px;width:70px;border:1px solid var(--border2);border-radius:6px"';
   var prow = pp.righe.map(function(x) {
     var mm = x.m.slice(5), esito = !x.listino ? '—' : (x.listino >= x.cons ? '<span style="color:#1b6b34;font-weight:700">✓ guadagni</span>' : (x.listino >= x.min ? '<span style="color:#b45309;font-weight:700">⚠ copri, ma senza utile</span>' : '<span style="color:#a61e1e;font-weight:700">✗ sotto i costi</span>'));
-    return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px 7px;font-weight:600">' + cassaMeseTesto(x.m) + '</td><td style="padding:5px 7px"><input type="number" min="0" max="100" value="' + x.occ + '" onchange="spOccMese(\'' + mm + '\',this.value)" style="width:56px;padding:3px"> %</td><td style="padding:5px 7px;text-align:right">' + n0(x.costi) + '</td><td style="padding:5px 7px;text-align:right">' + fm(x.listino) + '</td><td style="padding:5px 7px;text-align:right">' + fm(x.min) + '</td><td style="padding:5px 7px;text-align:right;font-weight:800;background:#e9f7ee">' + fm(x.cons) + '</td><td style="padding:5px 7px">' + esito + '</td></tr>';
+    return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px 7px;font-weight:600">' + cassaMeseTesto(x.m) + '</td><td style="padding:5px 7px"><input type="number" min="0" max="100" value="' + x.occ + '" onchange="spOccMese(\'' + mm + '\',this.value)" style="width:56px;padding:3px"> %</td><td style="padding:5px 7px;text-align:right;color:#1a73e8">' + n0(x.reale) + '</td><td style="padding:5px 7px;text-align:right">' + n0(x.costi) + '</td><td style="padding:5px 7px;text-align:right">' + (x.listino ? fm(x.listino) : '<span title="Nessun prezzo di listino in questo mese: non entra nel calcolo" style="color:var(--text3)">no listino</span>') + '</td><td style="padding:5px 7px;text-align:right">' + fm(x.min) + '</td><td style="padding:5px 7px;text-align:right;font-weight:800;background:#e9f7ee">' + fm(x.cons) + '</td><td style="padding:5px 7px">' + esito + '</td></tr>';
   }).join('');
   var msg = !pp.incassoListino ? '<div style="background:#fff7e6;border-radius:8px;padding:10px 12px;font-size:13px">Non trovo i prezzi di listino per il ' + anno + ': compila prima il Listino prezzi / Calendario prezzi.</div>'
-    : '<div style="background:' + (pp.margine >= 0 ? '#e9f7ee' : '#fde2e2') + ';border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5">Con i prezzi di listino di oggi e l\'occupazione indicata incassi circa <b>' + spFmt(pp.incassoListino) + '</b>; tolte le commissioni (' + pp.comm.toFixed(1) + '%) restano <b>' + spFmt(pp.incassoListino * (1 - pp.comm / 100)) + '</b> contro <b>' + spFmt(pp.costiAnno) + '</b> di costi: ' + (pp.margine >= 0 ? '<b style="color:#1b6b34">ti restano ' + spFmt(pp.margine) + ' di guadagno</b>' : '<b style="color:#a61e1e">ti mancano ' + spFmt(-pp.margine) + '</b>') + '.<br>Per coprire i costi e avere il ' + pp.utile + '% di utile il listino dovrebbe essere al <b>' + Math.round(pp.k1 * 100) + '%</b> di quello attuale' + (pp.k1 > 1 ? ' (cioè <b>+' + Math.round((pp.k1 - 1) * 100) + '%</b>)' : ' (puoi anche abbassare i prezzi)') + '.</div>';
+    : '<div style="background:' + (pp.margine >= 0 ? '#e9f7ee' : '#fde2e2') + ';border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5">Con i prezzi di listino di oggi e l\'occupazione indicata incassi circa <b>' + spFmt(pp.incassoListino) + '</b>; tolte le commissioni (' + pp.comm.toFixed(1) + '%) restano <b>' + spFmt(pp.incassoListino * (1 - pp.comm / 100)) + '</b> contro <b>' + spFmt(pp.costiAnno) + '</b> di costi: ' + (pp.margine >= 0 ? '<b style="color:#1b6b34">ti restano ' + spFmt(pp.margine) + ' di guadagno</b>' : '<b style="color:#a61e1e">ti mancano ' + spFmt(-pp.margine) + '</b>') + '.<br>Per coprire i costi e avere il ' + pp.utile + '% di utile il listino dovrebbe essere al <b>' + Math.round(pp.k1 * 100) + '%</b> di quello attuale' + (pp.k1 > 1 ? ' (cioè <b>+' + Math.round((pp.k1 - 1) * 100) + '%</b>)' : ' (puoi anche abbassare i prezzi)') + '.<br><span style="color:var(--text2)">⚠ Questa è una <b>stima</b> (listino × occupazione indicata). Incassato davvero dalle prenotazioni nel ' + anno + ': <b>' + spFmt(pp.realeAnno) + '</b>' + (pp.realeAnno ? ' → dopo le commissioni circa <b>' + spFmt(pp.realeAnno * (1 - pp.comm / 100)) + '</b>, contro <b>' + spFmt(pp.costiAnno) + '</b> di costi (differenza <b>' + spFmt(pp.realeAnno * (1 - pp.comm / 100) - pp.costiAnno) + '</b>)' : '') + '. I mesi senza listino non entrano nel calcolo.</span></div>';
   el.innerHTML = '<div class="page-header"><div><div class="page-title">💸 Spese della struttura</div><div class="page-subtitle">Piano delle spese dell\'anno e prezzi minimi della camera</div></div><div class="flex-row"><button class="btn btn-sm" onclick="spVai(\'registro\')">📒 Registro spese</button><button class="btn btn-sm btn-primary" onclick="spVai(\'piano\')">📅 Piano e prezzi</button><button class="btn btn-sm" onclick="spPianoExcel()">📊 Esporta Excel</button></div></div><div class="page-content">' +
     '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><button class="btn btn-sm" onclick="spCambiaAnno(-1)">◀</button><div style="font-weight:800;font-size:18px;min-width:70px;text-align:center">' + anno + '</div><button class="btn btn-sm" onclick="spCambiaAnno(1)">▶</button></div>' +
     '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">' + card('Spese previste ' + anno, spFmt(tot), '#ef4444') + card('Già programmate (registrate e ripetute)', spFmt(totC), '#f97316') + card('Stimate dall\'anno prima', spFmt(totS), '#f59e0b') + card('Media al mese', spFmt(tot / 12), '#6366f1') + card('Mese più pesante', cassaMeseTesto(pesante) + ' · ' + spFmt(d.tc[pesante] + d.ts[pesante]), '#8b5cf6') + '</div>' +
@@ -27242,8 +27315,8 @@ function renderSpesePiano() {
       '<label style="font-size:12.5px;display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" ' + (be.stime ? 'checked' : '') + ' onchange="cassaBeImp(\'stime\',this.checked);renderSpese()" style="width:auto;margin:0"> Conta anche le spese stimate nella Previsione di cassa e nel costo minimo della camera</label></div></div>' +
     '<div class="card"><div class="card-header"><span class="card-title">🎯 Prezzo della camera per periodo — per non rimetterci e guadagnare</span></div><div class="modal-body">' +
       '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px"><div><label style="font-size:11px;font-weight:700;display:block">Utile che vuoi ottenere (% sugli incassi)</label><input type="number" step="1" min="0" max="90" value="' + pp.utile + '" onchange="cassaBeImp(\'utile\',parseFloat(this.value)||0);renderSpese()" ' + inpS + '> %</div><div style="font-size:12px;color:var(--text3);max-width:520px">Occupazione e commissioni OTA sono quelle della Previsione di cassa. Puoi cambiare l\'occupazione di ogni mese qui sotto (stagione alta/bassa).</div></div>' + msg +
-      (pp.incassoListino ? '<div style="overflow-x:auto;margin-top:12px;border:1px solid var(--border2);border-radius:8px"><table style="border-collapse:collapse;font-size:12.5px;width:100%"><tr style="background:var(--surface2);text-align:right"><th style="padding:6px 7px;text-align:left">Mese</th><th style="padding:6px 7px;text-align:left">Occupazione prevista</th><th style="padding:6px 7px">Costi del mese €</th><th style="padding:6px 7px">Tuo listino medio (2 pers.)</th><th style="padding:6px 7px">Prezzo minimo (pari)</th><th style="padding:6px 7px">Prezzo consigliato (con utile)</th><th style="padding:6px 7px;text-align:left">Esito</th></tr>' + prow + '</table></div>' +
-      '<div style="font-size:11.5px;color:var(--text3);margin-top:8px;line-height:1.5">Come si calcola: i costi di tutto l\'anno (spese + eventuali costi fissi, F24… spuntati nella Previsione di cassa) più le commissioni OTA vengono divisi sulle notti che pensi di vendere, rispettando la stagionalità del tuo listino (estate più cara, inverno più economico). "Prezzo minimo" = non ci rimetti; "consigliato" = ci guadagni l\'utile scelto. Prezzi per camera doppia, a notte.</div>' : '') +
+      (pp.incassoListino ? '<div style="overflow-x:auto;margin-top:12px;border:1px solid var(--border2);border-radius:8px"><table style="border-collapse:collapse;font-size:12.5px;width:100%"><tr style="background:var(--surface2);text-align:right"><th style="padding:6px 7px;text-align:left">Mese</th><th style="padding:6px 7px;text-align:left">Occupazione prevista</th><th style="padding:6px 7px;text-align:right">Incassato (prenotazioni) €</th><th style="padding:6px 7px;text-align:right">Costi del mese €</th><th style="padding:6px 7px;text-align:right">Tuo listino medio (2 pers.)</th><th style="padding:6px 7px;text-align:right">Prezzo minimo (pari)</th><th style="padding:6px 7px;text-align:right">Prezzo consigliato (con utile)</th><th style="padding:6px 7px;text-align:left">Esito</th></tr>' + prow + '</table></div>' +
+      '<div style="font-size:11.5px;color:var(--text3);margin-top:8px;line-height:1.5">Come si calcola: i costi di tutto l\'anno (spese + eventuali costi fissi, F24… spuntati nella Previsione di cassa) più le commissioni OTA vengono divisi sulle notti che pensi di vendere, rispettando la stagionalità del tuo listino (estate più cara, inverno più economico). "Prezzo minimo" = non ci rimetti; "consigliato" = ci guadagni l\'utile scelto. Prezzi per camera doppia, a notte.</div>' + spDettaglioCostiHtml(pp) : '') +
     '</div></div></div>';
 }
 
@@ -30434,6 +30507,10 @@ function getRevenueConfig(){
   }
   if(!c.soglie) c.soglie=[];
   if(!c.eventi) c.eventi=[];
+  if(c.ultimiGiorni===undefined) c.ultimiGiorni=7;
+  if(c.ultimiAdj===undefined) c.ultimiAdj=-8;
+  if(c.bucoAdj===undefined) c.bucoAdj=-10;
+  if(c.rispettaMinimo===undefined) c.rispettaMinimo=true;
   return c;
 }
 function saveRevenueConfig(c){ DB.setObj('revenueConfig', c); }
@@ -30463,6 +30540,46 @@ function isWeekendDate(ds){
 }
 
 // Calcola il prezzo consigliato per una camera in una data, con il dettaglio del calcolo
+// Prezzo minimo (dai costi): il listino deve valere almeno k0 volte quello di oggi per coprire costi e commissioni dell'anno. Calcolo messo in cache 1 minuto.
+var _rvK0 = {};
+function rvK0(anno) {
+  var t = Date.now(); if (_rvK0[anno] && t - _rvK0[anno].t < 60000) return _rvK0[anno].v;
+  var v = 0; try { var pp = spPrezziPeriodo(anno); v = pp.incassoListino ? pp.k0 : 0; } catch (e) { v = 0; }
+  _rvK0[anno] = { t: t, v: v }; return v;
+}
+// Applica un prezzo (doppia, tariffa Standard) a una tipologia in una data, ricalcolando 1/3/4 persone con i supplementi e registrando lo storico (annullabile dal Calendario prezzi)
+function rvApplicaPrezzo(t, ds, v) {
+  var tid = 'standard', rooms = DB.get('rooms') || [], listino = DB.get('listino') || [], info = cpInfo(rooms), pk = cpPaxPrim(t), rs = cpRoomsDi(t);
+  if (!rs.length || !(v > 0)) return false;
+  var prima = cpPrezzo(ds, t, tid); if (prima === v) return false;
+  var payload = { tid: tid, giorni: {}, celle: [], reg: [] };
+  function scrivi(room, pkk, nuovo) {
+    var e = listino.find(function(l) { return l.roomId === room.id && (l.tariffaId || 'standard') === tid; });
+    if (!e) { e = { roomId: room.id, tariffaId: tid, prezzi: {}, periodi: [] }; listino.push(e); }
+    if (!e.periodi) e.periodi = [];
+    var pd = e.periodi.find(function(p) { return p.dal === ds && p.al === ds; });
+    if (!pd) { pd = { dal: ds, al: ds, prezzi: {} }; e.periodi.push(pd); }
+    var vecchio = (pd.prezzi[pkk] !== undefined && pd.prezzi[pkk] !== '') ? pd.prezzi[pkk] : null;
+    pd.prezzi[pkk] = nuovo; payload.celle.push([room.id, ds, pkk, vecchio, nuovo]);
+  }
+  if (t === info.masterType && pk === 'PAX2') {
+    var cat = cpCatena(v);
+    rs.forEach(function(r) { scrivi(r, 'PAX2', v); });
+    Object.keys(cat.info.cellRef).forEach(function(k) { var c = cat.info.cellRef[k]; if (cat.valore[k] == null || !cat.off(c.t, c.pk).salvato) return; cpRoomsDi(c.t).forEach(function(r) { scrivi(r, c.pk, cat.valore[k]); }); });
+  } else if (pk === cpPaxPrim(t) && t !== info.masterType) {
+    var cat2 = cpCatena(0), val2 = {}; val2[t + '|' + pk] = v; rs.forEach(function(r) { scrivi(r, pk, v); });
+    var giri = 0, camb = true;
+    while (camb && giri < 12) { camb = false; giri++; Object.keys(cat2.info.cellRef).forEach(function(k) { if (val2[k] != null) return; var c = cat2.info.cellRef[k], rk = c.refType + '|' + c.refPax; if (val2[rk] == null) return; var o = cat2.off(c.t, c.pk); camb = true; val2[k] = Math.max(0, Math.round(o.unita === '%' ? val2[rk] * (1 + o.valore / 100) : val2[rk] + o.valore)); if (o.salvato) cpRoomsDi(c.t).forEach(function(r) { scrivi(r, c.pk, val2[k]); }); }); }
+  } else { rs.forEach(function(r) { scrivi(r, pk, v); }); }
+  payload.giorni[ds] = [prima, v];
+  DB.set('listino', listino);
+  if (typeof avvisaHostexSubito === 'function') avvisaHostexSubito();
+  if (typeof avvisaHostexRestrizioniSubito === 'function') avvisaHostexRestrizioniSubito();
+  if (typeof avvisaHostexPrezziSubito === 'function') avvisaHostexPrezziSubito();
+  cpRegistra('💡 <strong>Prezzo consigliato</strong> · ' + t + ' · ' + fmtDate(ds) + ': ' + cpFmt(prima) + ' → ' + cpFmt(v) + ' €', payload);
+  return true;
+}
+
 function calcolaPrezzoConsigliato(room, ds, cfg, spintaExtra){
   var pax=Math.min(2, Math.max(1, parseInt(room.capacity)||1));
   var base=getPrezzoListino(room.id, pax, ds, 'standard') || room.price || 0;
@@ -30472,9 +30589,14 @@ function calcolaPrezzoConsigliato(room, ds, cfg, spintaExtra){
   var we=isWeekendDate(ds);
   var eventi=eventiAttiviPerData(ds, cfg.eventi);
   var eventAdj=eventi.reduce(function(s,e){return s+(parseFloat(e.boost)||0);},0);
-  var totAdj = occAdj + (we?cfg.weekendBoost:0) + eventAdj + (spintaExtra||0);
-  var suggerito = Math.max(0, Math.round(base*(1+totAdj/100)*100)/100);
+  var giorniAdArrivo = Math.round((parseLD(ds)-parseLD(today()))/86400000), leadAdj = 0, bucoAdj = 0, note = [];
+  if (cfg.ultimiGiorni>0 && giorniAdArrivo>=0 && giorniAdArrivo<=cfg.ultimiGiorni && occ<100) { leadAdj = parseFloat(cfg.ultimiAdj)||0; if (leadAdj) note.push('Ultimi giorni '+(leadAdj>0?'+':'')+leadAdj+'%'); }
+  if (occ<85 && calcolaOccupazione(addDays(ds,-1))>=85 && calcolaOccupazione(addDays(ds,1))>=85) { bucoAdj = parseFloat(cfg.bucoAdj)||0; if (bucoAdj) note.push('Buco tra due soggiorni '+(bucoAdj>0?'+':'')+bucoAdj+'%'); }
+  var totAdj = occAdj + (we?cfg.weekendBoost:0) + eventAdj + (spintaExtra||0) + leadAdj + bucoAdj;
+  var suggerito = Math.max(0, Math.round(base*(1+totAdj/100)*100)/100), minimo = 0, alzatoMinimo = false;
+  if (cfg.rispettaMinimo!==false) { var k0 = rvK0(parseInt(ds.slice(0,4))); if (k0>0) { minimo = Math.round(base*Math.min(k0,1.3)); if (suggerito<minimo) { suggerito=minimo; alzatoMinimo=true; note.push('Alzato al prezzo minimo dei costi ('+Math.round(minimo)+' €)'); } } }
   return {
+    extraNote:note.join(' · '), alzatoMinimo:alzatoMinimo, minimo:minimo, leadAdj:leadAdj, bucoAdj:bucoAdj,
     base:base, occ:occ, occAdj:occAdj, weekend:we, weekendAdj:we?cfg.weekendBoost:0,
     eventi:eventi, eventAdj:eventAdj, spintaExtra:spintaExtra||0, totAdj:totAdj, suggerito:suggerito, pax:pax
   };
@@ -30523,6 +30645,18 @@ function renderRevenue() {
           </div>
           <div class="form-group"><label>Maggiorazione weekend (ven-sab, %)</label>
             <input type="number" id="rev-weekend" value="${cfg.weekendBoost}" step="1">
+          </div>
+          <div class="form-group"><label>Ultimi giorni: entro quanti giorni dall'arrivo</label>
+            <input type="number" id="rev-ult-g" value="${cfg.ultimiGiorni}" step="1" min="0">
+          </div>
+          <div class="form-group"><label>Ultimi giorni: variazione prezzo (%)</label>
+            <input type="number" id="rev-ult-p" value="${cfg.ultimiAdj}" step="1">
+          </div>
+          <div class="form-group"><label>Notte "buco" tra due soggiorni (%)</label>
+            <input type="number" id="rev-buco" value="${cfg.bucoAdj}" step="1">
+          </div>
+          <div class="form-group"><label>Non scendere sotto il prezzo minimo dei costi</label>
+            <select id="rev-min"><option value="1"${cfg.rispettaMinimo!==false?' selected':''}>Sì (🔒 = alzato al minimo)</option><option value="0"${cfg.rispettaMinimo===false?' selected':''}>No</option></select>
           </div>
           <div class="form-group"><label>Periodo dal</label>
             <input type="date" id="rev-dal" value="${revPeriodoDal}" onchange="revPeriodoDal=this.value; renderRevenue()">
@@ -30645,8 +30779,8 @@ function renderRevenue() {
                 var calc=calcolaPrezzoConsigliato(repRoom, ds, cfg, spinta);
                 if(!calc) return '<td colspan="2" style="color:var(--text3);font-size:11px">nessun prezzo base</td>';
                 var diff=calc.base>0 ? Math.round((calc.suggerito-calc.base)/calc.base*100) : 0;
-                var detail='Base '+fmtCurrency(calc.base)+' · Occ. '+calc.occ+'% ('+(calc.occAdj>=0?'+':'')+calc.occAdj+'%)'+(calc.weekend?' · Weekend +'+calc.weekendAdj+'%':'')+(calc.eventAdj?' · Eventi '+(calc.eventAdj>=0?'+':'')+calc.eventAdj+'%':'')+(calc.spintaExtra?' · Spinta obiettivo +'+calc.spintaExtra+'%':'');
-                return '<td style="text-align:right" title="'+detail.replace(/"/g,'&quot;')+'"><strong style="color:'+(diff>0?'var(--green)':diff<0?'var(--red)':'var(--text2)')+'">'+fmtCurrency(calc.suggerito)+'</strong><div style="font-size:9.5px;color:var(--text3)">base '+fmtCurrency(calc.base)+' ('+(diff>=0?'+':'')+diff+'%)</div></td>'+
+                var detail=(calc.extraNote?calc.extraNote+' · ':'')+'Base '+fmtCurrency(calc.base)+' · Occ. '+calc.occ+'% ('+(calc.occAdj>=0?'+':'')+calc.occAdj+'%)'+(calc.weekend?' · Weekend +'+calc.weekendAdj+'%':'')+(calc.eventAdj?' · Eventi '+(calc.eventAdj>=0?'+':'')+calc.eventAdj+'%':'')+(calc.spintaExtra?' · Spinta obiettivo +'+calc.spintaExtra+'%':'');
+                return '<td style="text-align:right" title="'+detail.replace(/"/g,'&quot;')+'"><strong style="color:'+(diff>0?'var(--green)':diff<0?'var(--red)':'var(--text2)')+'">'+fmtCurrency(calc.suggerito)+(calc.alzatoMinimo?' 🔒':'')+'</strong><div style="font-size:9.5px;color:var(--text3)">base '+fmtCurrency(calc.base)+' ('+(diff>=0?'+':'')+diff+'%)</div></td>'+
                   '<td><button class="btn btn-sm" style="font-size:10px;padding:2px 6px" onclick="applicaPrezzoConsigliatoTipologia(\'' + encodeURIComponent(cat) + '\',\'' + ds + '\')">✓</button></td>';
               }).join('') +
               '</tr>';
@@ -30665,6 +30799,10 @@ function salvaRevenueBase(){
   var cfg=getRevenueConfig();
   cfg.fatturatoObiettivo=parseFloat(document.getElementById('rev-obiettivo').value)||0;
   cfg.weekendBoost=parseFloat(document.getElementById('rev-weekend').value)||0;
+  cfg.ultimiGiorni=parseFloat(document.getElementById('rev-ult-g').value)||0;
+  cfg.ultimiAdj=parseFloat(document.getElementById('rev-ult-p').value)||0;
+  cfg.bucoAdj=parseFloat(document.getElementById('rev-buco').value)||0;
+  cfg.rispettaMinimo=document.getElementById('rev-min').value!=='0';
   cfg.periodoDal=revPeriodoDal; cfg.periodoAl=revPeriodoAl;
   saveRevenueConfig(cfg);
   showToast('Impostazioni salvate');
@@ -30760,12 +30898,9 @@ function applicaPrezzoConsigliatoTipologia(catEnc, ds){
   var fatturatoAttuale=bookings.reduce(function(s,b){return s+(Number(b.totalPrice)||0);},0);
   var gapPct=obiettivo>0 ? Math.max(0, Math.min(30, Math.round((obiettivo-fatturatoAttuale)/obiettivo*100))) : 0;
   var spinta=(occ>50)?gapPct:0;
-  var count=0;
-  rooms.forEach(function(r){
-    var calc=calcolaPrezzoConsigliato(r, ds, cfg, spinta);
-    if(calc){ applicaPrezzoConsigliato(r.id, ds, calc.suggerito); count++; }
-  });
-  showToast('Prezzo applicato a '+count+' camer'+(count===1?'a':'e')+' — '+cat+' · '+fmtDate(ds));
+  var count=0, calc=rooms.length ? calcolaPrezzoConsigliato(rooms[0], ds, cfg, spinta) : null;
+  if(calc && rvApplicaPrezzo(cat, ds, Math.round(calc.suggerito*100)/100)) count=rooms.length;
+  showToast(count ? 'Prezzo applicato a '+count+' camer'+(count===1?'a':'e')+' — '+cat+' · '+fmtDate(ds)+' (1/3/4 persone ricalcolati; annullabile dal Calendario prezzi › Storico)' : 'Il prezzo è già quello consigliato');
   renderRevenue();
 }
 
