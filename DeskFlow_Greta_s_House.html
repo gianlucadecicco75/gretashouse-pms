@@ -340,7 +340,7 @@ tr:hover td{background:var(--surface2)}
       <h1>DeskFlow Greta's House</h1>
       <span id="prop-name">La mia struttura</span>
       <span id="utente-corrente-badge" style="display:none;font-size:10.5px;font-weight:700;color:var(--accent);margin-top:2px"></span>
-      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 17/12/2026 · 22:30</span>
+      <span id="app-build-tag" title="Cambia ad ogni nuova versione del file: se dopo aver caricato su GitHub e ricaricato la pagina (F5/Ctrl+Shift+R) questo codice è diverso da prima, il browser ha davvero preso la versione nuova" style="display:block;font-size:9.5px;color:var(--text3,#999);opacity:.65;margin-top:2px;letter-spacing:.3px">Build 26/12/2026 · 20:15</span>
     </div>
     <button id="btn-refresh-globale" onclick="refreshDatiCorrenti()" title="Aggiorna tutti i dati senza cambiare pagina" style="width:calc(100% - 24px);margin:0 12px 8px;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
       <span id="btn-refresh-icon">🔄</span> Aggiorna dati
@@ -26898,7 +26898,7 @@ function renderConcorrenti() {
   var d = ccGet(), st = d.strutture;
   var inp = 'style="width:100%;padding:6px 8px;border:1px solid var(--border2);border-radius:6px;font-size:13px"';
   var ril = d.rilevazioni.slice().sort(function(a, b) { return (a.ci || '').localeCompare(b.ci || '') || (a.rilevato || '').localeCompare(b.rilevato || ''); });
-  var html = '<div class="page-header"><div><div class="page-title">🏘 Concorrenti</div><div class="page-subtitle">Confronta i tuoi prezzi con quelli delle strutture vicine, per le stesse date</div></div></div><div class="page-content">' +
+  var html = '<div class="page-header"><div><div class="page-title">🏘 Concorrenti</div><div class="page-subtitle">Confronta i tuoi prezzi con quelli delle strutture vicine, per le stesse date</div></div></div><div class="page-content"><div id="pz-box"></div>' +
     '<div class="card" style="max-width:900px"><div class="card-header"><span class="card-title">1. Strutture da seguire</span></div><div class="modal-body">' +
     '<div style="font-size:12.5px;color:var(--text3);margin-bottom:10px">Scrivi il nome e incolla il link della struttura su Booking (o Airbnb, ecc.). Con il link, il PMS apre la pagina già con le date giuste.</div>' +
     '<div id="cc-strutture">' + (st.length ? st.map(function(s) {
@@ -26930,7 +26930,199 @@ function renderConcorrenti() {
     }).join('') + '</tbody></table></div>' +
     '<div style="margin-top:10px"><button class="btn btn-primary btn-sm" onclick="ccAggiungiRilevazione()">+ Nuova rilevazione (date)</button></div></div></div></div>';
   document.getElementById('page-concorrenti').innerHTML = html;
+  pzRender();
   ccCalcola();
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// PREZZI DI ZONA (dentro Concorrenti) — cerca da solo i prezzi della zona scelta tramite la Edge Function
+// "prezzi-zona" (SerpApi / Google Hotels). Non modifica MAI il listino: mostra soltanto un consiglio.
+// Dati, nello stesso oggetto 'concorrenti': zona = { cfg:{...}, esclusi:[nomi], eventi:[{id,zona,nome,dal,al}],
+//   ricerche:[{id,quando,chiave,zona,tipo,notti,righe:[{ci,n,min,p25,med,p75,max}],elenco:{ci:[strutture]}}] }
+// I prezzi delle righe sono sempre A NOTTE (totale soggiorno ÷ notti). L'elenco strutture resta solo per le ultime 3 ricerche.
+// ════════════════════════════════════════════════════════════════════════════
+var pzStato = { corre: false, ferma: false, msg: '', err: false, aperta: '', sel: '', link: null, rimaste: null };
+var PZ_MAX = 31;
+function pzDati() {
+  var z = ccGet().zona || {}, c = z.cfg || {};
+  z.cfg = { zona: c.zona || '', tipo: c.tipo || 'case', camere: c.camere || 0, stelle: c.stelle || '', pax: c.pax || 2, notti: c.notti || 2, dal: c.dal && c.dal >= today() ? c.dal : addDays(today(), 14), al: c.al && c.al >= today() ? c.al : addDays(today(), 44), giorni: c.giorni || 'sab', pos: c.pos || 0, min: c.min || 0, max: c.max || 0 };
+  z.esclusi = z.esclusi || []; z.eventi = z.eventi || []; z.ricerche = z.ricerche || [];
+  return z;
+}
+function pzSalva(z) { var d = ccLeggi(); d.zona = z; DB.setObj('concorrenti', d); }
+function pzLeggiCfg() {
+  var z = pzDati(); if (!document.getElementById('pz-zona')) return z;
+  var v = function(k) { var e = document.getElementById('pz-' + k); return e ? e.value : ''; }, n = function(k, a, b) { return Math.min(b, Math.max(a, parseFloat(String(v(k)).replace(',', '.')) || 0)); };
+  z.cfg = { zona: v('zona').trim(), tipo: v('tipo'), camere: document.getElementById('pz-camere') ? n('camere', 0, 10) : z.cfg.camere, stelle: document.getElementById('pz-stelle') ? v('stelle') : z.cfg.stelle, pax: Math.round(n('pax', 1, 20)), notti: Math.round(n('notti', 1, 30)), dal: v('dal'), al: v('al'), giorni: v('giorni'), pos: n('pos', -50, 100), min: n('min', 0, 99999), max: n('max', 0, 99999) };
+  return z;
+}
+function pzCambia() { pzSalva(pzLeggiCfg()); pzRender(); }
+function pzDateRicerca(c) {
+  if (!c.dal || !c.al || c.al < c.dal) return [];
+  var out = [], d = c.dal, i = 0;
+  while (d <= c.al && i++ < 400) { var g = parseLD(d).getDay(); if (d >= today() && (c.giorni === 'tutti' || (c.giorni === 'sab' && g === 6) || (c.giorni === 'vensab' && (g === 5 || g === 6)) || (c.giorni === 'mersab' && (g === 3 || g === 6)))) out.push(d); d = addDays(d, 1); }
+  return out;
+}
+function pzChiave(c) { return [c.zona.toLowerCase(), c.tipo, c.tipo === 'case' ? c.camere : c.stelle, c.pax, c.notti].join('|'); }
+function pzNorm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, ''); }
+function pzEscluso(nome, z) {
+  var n = pzNorm(nome), mia = pzNorm((DB.getObj('settings', {}) || {}).propertyName);
+  return (mia.length > 4 && n.indexOf(mia) >= 0) || n.indexOf('gretashouse') >= 0 || z.esclusi.some(function(e) { return pzNorm(e) === n; });
+}
+function pzStat(ci, lista, notti, z) {
+  var v = lista.filter(function(s) { return !pzEscluso(s.nome, z); }).map(function(s) { return s.totale / notti; }).sort(function(a, b) { return a - b; });
+  var q = function(p) { if (!v.length) return 0; var i = (v.length - 1) * p, a = Math.floor(i), b = Math.ceil(i); return Math.round(v[a] + (v[b] - v[a]) * (i - a)); };
+  return { ci: ci, n: v.length, min: q(0), p25: q(.25), med: q(.5), p75: q(.75), max: q(1) };
+}
+async function pzChiama(corpo) {
+  if (!supabaseReady || !supabaseClient) throw new Error('Il PMS non è collegato a Supabase.');
+  var r = await supabaseClient.functions.invoke('prezzi-zona', { body: corpo });
+  if (r.error) {
+    var m = await dettaglioErroreEdgeFunction(r.error);
+    if (/failed to send|non-2xx|not found/i.test(m)) m = 'La funzione "prezzi-zona" non risponde: va installata su Supabase (vedi "Attivazione" qui sotto).';
+    throw new Error(m);
+  }
+  if (r.data && r.data.errore) throw new Error(r.data.errore);
+  return r.data || {};
+}
+function pzMsg(t, err) { pzStato.msg = t; pzStato.err = !!err; var e = document.getElementById('pz-msg'); if (e) { e.textContent = t; e.style.color = err ? 'var(--red)' : 'var(--text2)'; } }
+async function pzProva() {
+  pzMsg('Controllo il collegamento…');
+  try { var r = await pzChiama({ azione: 'stato' }); pzStato.rimaste = r.rimaste; pzMsg('✓ Collegamento a posto. Ricerche rimaste questo mese: ' + (r.rimaste == null ? 'non indicato' : r.rimaste)); }
+  catch (e) { pzMsg('⚠ ' + e.message, true); }
+}
+async function pzCerca() {
+  if (pzStato.corre) return;
+  var z = pzLeggiCfg(), c = z.cfg, date = pzDateRicerca(c);
+  if (!c.zona) { pzMsg('⚠ Scrivi la zona, per esempio "Otranto".', true); return; }
+  if (!date.length) { pzMsg('⚠ Nessuna data da cercare: controlla il periodo.', true); return; }
+  if (date.length > PZ_MAX) { pzMsg('⚠ Sono ' + date.length + ' date: massimo ' + PZ_MAX + ' per volta. Accorcia il periodo o scegli meno giorni.', true); return; }
+  pzSalva(z); pzStato.corre = true; pzStato.ferma = false; pzRender();
+  var ric = { id: 'z' + Date.now(), quando: new Date().toISOString(), chiave: pzChiave(c), zona: c.zona, tipo: c.tipo, notti: c.notti, righe: [], elenco: {} }, errore = '';
+  for (var i = 0; i < date.length && !pzStato.ferma; i++) {
+    pzMsg('Cerco i prezzi del ' + fmtDate(date[i]) + '… (' + (i + 1) + ' di ' + date.length + ')');
+    try {
+      var r = await pzChiama({ azione: 'prezzi', zona: c.zona, tipo: c.tipo, camere: c.camere, stelle: c.stelle, persone: c.pax, arrivo: date[i], partenza: addDays(date[i], c.notti) });
+      ric.elenco[date[i]] = r.strutture || []; ric.righe.push(pzStat(date[i], ric.elenco[date[i]], c.notti, z));
+    } catch (e) { errore = e.message; break; }
+  }
+  pzStato.corre = false;
+  if (ric.righe.length) {
+    z = pzDati(); z.ricerche.push(ric); z.ricerche = z.ricerche.slice(-40);
+    z.ricerche.forEach(function(x, k) { if (k < z.ricerche.length - 3) x.elenco = {}; });
+    pzSalva(z); pzStato.sel = ric.id; pzStato.aperta = '';
+  }
+  var fatto = ric.righe.length + ' date su ' + date.length + ' controllate.';
+  pzStato.msg = errore ? '⚠ ' + errore + (ric.righe.length ? ' Ho salvato ' + fatto : '') : (pzStato.ferma ? 'Ricerca fermata: ' : '✓ ') + fatto; pzStato.err = !!errore;
+  if (document.getElementById('pz-box')) pzRender();
+}
+function pzFerma() { pzStato.ferma = true; pzMsg('Mi fermo dopo questa data…'); }
+function pzEventiData(ci, notti, zona, z) {
+  var fine = addDays(ci, notti - 1), y = parseInt(ci.slice(0, 4)), ok = function(e) { return e.dal <= fine && e.al >= ci; }, nomi = [];
+  livCalcolaFesteAnno(y - 1).concat(livCalcolaFesteAnno(y)).filter(ok).forEach(function(e) { nomi.push(e.nome.replace(/ \(.*\)/, '')); });
+  z.eventi.filter(function(e) { return ok(e) && e.zona.toLowerCase() === zona.toLowerCase(); }).forEach(function(e) { nomi.push(e.nome); });
+  return nomi.filter(function(n, i) { return nomi.indexOf(n) === i; });
+}
+function pzMio(ci, notti, pax) { var t = ccMioPrezzo(ci, notti, pax); return t ? Math.round(t / notti) : 0; }
+function pzConsiglio(r, c) {
+  if (r.n < 3 || !r.med) return 0;
+  var p = Math.round(r.med * (1 + c.pos / 100)); if (c.max && p > c.max) p = c.max; if (c.min && p < c.min) p = c.min; return p;
+}
+function pzPrima(z, ric, ci) {
+  var out = []; z.ricerche.forEach(function(x) { if (x.chiave !== ric.chiave || x.quando > ric.quando) return; var r = x.righe.filter(function(y) { return y.ci === ci && y.n; })[0]; if (r) out.push({ q: x.quando, med: r.med }); }); return out;
+}
+function pzApri(ci) { pzStato.aperta = pzStato.aperta === ci ? '' : ci; pzRender(); }
+function pzScegli(id) { pzStato.sel = id; pzStato.aperta = ''; pzRender(); }
+function pzEliminaRicerca(id) { if (!confirm('Eliminare questa ricerca salvata?')) return; var z = pzDati(); z.ricerche = z.ricerche.filter(function(x) { return x.id !== id; }); pzSalva(z); pzStato.sel = ''; pzRender(); }
+function pzRicalcola(z) { z.ricerche.forEach(function(x) { x.righe = x.righe.map(function(r) { return x.elenco && x.elenco[r.ci] ? pzStat(r.ci, x.elenco[r.ci], x.notti, z) : r; }); }); }
+function pzEscludi(ric, ci, i) { var z = pzDati(), x = z.ricerche.filter(function(q) { return q.id === ric; })[0], s = x && x.elenco[ci] && x.elenco[ci][i]; if (!s) return; if (z.esclusi.indexOf(s.nome) < 0) z.esclusi.push(s.nome); pzRicalcola(z); pzSalva(z); pzRender(); }
+function pzRiammetti(i) { var z = pzDati(); z.esclusi.splice(i, 1); pzRicalcola(z); pzSalva(z); pzRender(); }
+function pzSegui(ric, ci, i) {
+  var x = pzDati().ricerche.filter(function(q) { return q.id === ric; })[0], s = x && x.elenco[ci] && x.elenco[ci][i]; if (!s) return;
+  var d = ccLeggi(); if (d.strutture.some(function(a) { return pzNorm(a.nome) === pzNorm(s.nome); })) { showToast('È già tra le strutture da seguire'); return; }
+  d.strutture.push({ id: 's' + Date.now(), nome: s.nome, link: s.link || '', note: s.stelle ? s.stelle + '★' : '' }); DB.setObj('concorrenti', d); renderConcorrenti(); showToast('✓ Aggiunta alle strutture da seguire');
+}
+function pzAggiungiEvento() {
+  var g = function(i) { return document.getElementById(i).value.trim(); }, z = pzLeggiCfg(), n = g('pz-ev-n'), a = g('pz-ev-d'), b = g('pz-ev-a') || a;
+  if (!z.cfg.zona || !n || !a || b < a) { showToast('Scrivi zona, nome e date dell\'evento'); return; }
+  z.eventi.push({ id: 'e' + Date.now(), zona: z.cfg.zona, nome: n, dal: a, al: b }); pzSalva(z); pzRender();
+}
+function pzEliminaEvento(id) { var z = pzDati(); z.eventi = z.eventi.filter(function(e) { return e.id !== id; }); pzSalva(z); pzRender(); }
+async function pzCercaEventi() {
+  var z = pzLeggiCfg(), c = z.cfg; if (!c.zona) { pzMsg('⚠ Scrivi prima la zona.', true); return; }
+  pzSalva(z); pzMsg('Cerco gli eventi…');
+  try { var r = await pzChiama({ azione: 'eventi', zona: c.zona, periodo: parseLD(c.dal).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }) }); pzStato.link = r.link || []; pzStato.msg = '✓ Trovate ' + pzStato.link.length + ' pagine sugli eventi (sotto).'; pzStato.err = false; pzRender(); }
+  catch (e) { pzMsg('⚠ ' + e.message, true); }
+}
+function pzTip(ev, t) { var e = document.getElementById('pz-tip'); if (!e) return; if (!t) { e.style.display = 'none'; return; } e.textContent = t; e.style.display = 'block'; e.style.left = Math.max(6, Math.min(window.innerWidth - 240, ev.clientX + 12)) + 'px'; e.style.top = (ev.clientY + 14) + 'px'; }
+// Grafico: fascia centrale del mercato, prezzo di metà mercato e il mio prezzo. serie = [{l, med, p25, p75, mio, tip}]
+function pzGrafico(serie, conMio) {
+  if (serie.length < 2) return '';
+  var W = 860, H = 230, L = 48, R = 14, T = 12, B = 30, vals = []; serie.forEach(function(s) { [s.med, s.p25, s.p75, conMio ? s.mio : 0].forEach(function(v) { if (v) vals.push(v); }); });
+  if (!vals.length) return '';
+  var alto = Math.max.apply(null, vals) * 1.08, passo = Math.pow(10, Math.floor(Math.log10(alto / 4))), k = alto / 4 / passo; passo *= k > 5 ? 10 : k > 2 ? 5 : k > 1 ? 2 : 1; var top = Math.ceil(alto / passo) * passo;
+  var X = function(i) { return L + (W - L - R) * i / (serie.length - 1); }, Y = function(v) { return T + (H - T - B) * (1 - v / top); }, h = '';
+  for (var g = 0; g <= top + .01; g += passo) h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(g) + '" y2="' + Y(g) + '" stroke="#e6e6e6"/><text x="' + (L - 7) + '" y="' + (Y(g) + 4) + '" text-anchor="end" font-size="11" fill="#666">€ ' + g + '</text>';
+  var ogni = Math.ceil(serie.length / 9); serie.forEach(function(s, i) { if (i % ogni === 0) h += '<text x="' + X(i) + '" y="' + (H - 9) + '" text-anchor="' + (i === 0 ? 'start' : i === serie.length - 1 ? 'end' : 'middle') + '" font-size="11" fill="#666">' + evEsc(s.l) + '</text>'; });
+  // Le date senza prezzi interrompono la linea
+  var tratti = function(f) { var o = [], t = []; serie.forEach(function(s, i) { if (f(s)) t.push(i); else if (t.length) { o.push(t); t = []; } }); if (t.length) o.push(t); return o; };
+  tratti(function(s) { return s.p25 && s.p75; }).forEach(function(t) { if (t.length > 1) h += '<path d="M' + t.map(function(i) { return X(i) + ' ' + Y(serie[i].p75); }).join('L') + 'L' + t.slice().reverse().map(function(i) { return X(i) + ' ' + Y(serie[i].p25); }).join('L') + 'Z" fill="#2a78d6" opacity=".14"/>'; });
+  var linea = function(campo, col) { tratti(function(s) { return s[campo]; }).forEach(function(t) { h += '<polyline fill="none" stroke="' + col + '" stroke-width="2" stroke-linejoin="round" points="' + t.map(function(i) { return X(i) + ',' + Y(serie[i][campo]); }).join(' ') + '"/>'; t.forEach(function(i) { h += '<circle cx="' + X(i) + '" cy="' + Y(serie[i][campo]) + '" r="4" fill="' + col + '" stroke="#fff" stroke-width="2"/>'; }); }); };
+  linea('med', '#2a78d6'); if (conMio) linea('mio', '#eb6834');
+  var larg = (W - L - R) / (serie.length - 1); serie.forEach(function(s, i) { h += '<rect x="' + Math.max(L, X(i) - larg / 2) + '" y="' + T + '" width="' + larg + '" height="' + (H - T - B) + '" fill="transparent" data-t="' + evEsc(s.tip) + '" onmousemove="pzTip(event,this.getAttribute(\'data-t\'))" onmouseleave="pzTip()" onclick="pzTip(event,this.getAttribute(\'data-t\'))"/>'; });
+  var leg = function(c, t, o) { return '<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:14px;height:' + (o ? 10 : 3) + 'px;border-radius:2px;background:' + c + (o ? ';opacity:.25' : '') + '"></span>' + t + '</span>'; };
+  return '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--text2);margin:4px 0">' + leg('#2a78d6', 'Metà mercato') + (conMio ? leg('#2a78d6', 'Fascia centrale dei prezzi', 1) + leg('#eb6834', 'Il mio prezzo') : '') + '</div><div style="overflow-x:auto"><svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;min-width:560px;max-width:' + W + 'px;display:block" role="img" aria-label="Grafico dei prezzi a notte">' + h + '</svg></div>';
+}
+function pzRisultati(z) {
+  if (!z.ricerche.length) return '<div style="font-size:13px;color:var(--text3)">Nessuna ricerca ancora fatta.</div>';
+  var ric = z.ricerche.filter(function(x) { return x.id === pzStato.sel; })[0] || z.ricerche[z.ricerche.length - 1], pax = parseInt(ric.chiave.split('|')[3]) || 2;
+  var quando = function(q) { return new Date(q).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  var buone = ric.righe.filter(function(r) { return r.n >= 3; }).map(function(r) { return r.med; }).sort(function(a, b) { return a - b; }), centro = buone.length ? buone[Math.floor(buone.length / 2)] : 0;
+  var giorno = function(ci) { return parseLD(ci).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }); };
+  var serie = ric.righe.map(function(r) { var m = pzMio(r.ci, ric.notti, pax); return { l: parseLD(r.ci).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }), med: r.n >= 3 ? r.med : 0, p25: r.n >= 3 ? r.p25 : 0, p75: r.n >= 3 ? r.p75 : 0, mio: m, tip: giorno(r.ci) + ' — mercato € ' + (r.med || '—') + ' (fascia ' + r.p25 + '–' + r.p75 + '), mio € ' + (m || '—') }; });
+  var righe = ric.righe.map(function(r) {
+    var mio = pzMio(r.ci, ric.notti, pax), cons = pzConsiglio(r, z.cfg), ev = pzEventiData(r.ci, ric.notti, ric.zona, z), st = pzPrima(z, ric, r.ci), ap = pzStato.aperta === r.ci;
+    var liv = '—'; if (buone.length >= 4 && r.n >= 3) { var k = r.med / centro; liv = k >= 1.15 ? '🔴 Alta' : k <= .85 ? '🟢 Bassa' : '🟡 Media'; }
+    var diff = mio && r.n >= 3 ? Math.round((mio - r.med) / r.med * 100) : null, pr = st.length > 1 && st[st.length - 2].med ? Math.round((r.med - st[st.length - 2].med) / st[st.length - 2].med * 100) : null;
+    var td = '<td style="padding:7px 6px;white-space:nowrap">';
+    var h = '<tr style="border-top:1px solid var(--border)">' + td + '<strong>' + giorno(r.ci) + '</strong> <button class="btn btn-sm" onclick="pzApri(\'' + r.ci + '\')">' + (ap ? 'Chiudi' : 'Dettagli') + '</button></td>' + td + r.n + '</td>' + td + (r.n ? '€ ' + r.min + ' – ' + r.max : '—') + '</td>' + td + '<strong>' + (r.n ? '€ ' + r.med : '—') + '</strong></td>' + td + (pr === null ? '—' : pr > 0 ? '↑ +' + pr + '%' : pr < 0 ? '↓ ' + pr + '%' : '= 0%') + '</td>' +
+      td + (mio ? '€ ' + mio : '—') + '</td>' + td + (diff === null ? '—' : (diff > 0 ? '+' : '') + diff + '%') + '</td>' + td + '<strong>' + (cons ? '€ ' + cons : 'pochi dati') + '</strong></td>' + td + liv + '</td><td style="padding:7px 6px;min-width:120px">' + (ev.length ? evEsc(ev.join(', ')) : '') + '</td>' + '</tr>';
+    if (ap) {
+      var el = (ric.elenco || {})[r.ci], lista = (el || []).map(function(s, i) { return { s: s, i: i }; }).sort(function(a, b) { return a.s.totale - b.s.totale; });
+      h += '<tr><td colspan="10" style="background:var(--surface2);padding:10px"><div style="position:sticky;left:10px;max-width:' + Math.max(240, (document.getElementById('pz-box').clientWidth || 900) - 62) + 'px">' + (st.length > 1 ? '<div style="font-weight:700;margin-bottom:4px">Come è cambiato il prezzo di metà mercato per questa data</div>' + pzGrafico(st.map(function(s) { return { l: quando(s.q).slice(0, 8), med: s.med, tip: quando(s.q) + ' — € ' + s.med }; }), false) : '<div style="color:var(--text3);margin-bottom:8px">Ripeti la stessa ricerca nei prossimi giorni per vedere l\'andamento di questa data.</div>') +
+        (el ? lista.map(function(o) { var s = o.s, no = pzEscluso(s.nome, z), url = s.link || 'https://www.google.com/search?q=' + encodeURIComponent(s.nome + ' ' + ric.zona); return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:5px 0;border-top:1px solid var(--border)' + (no ? ';opacity:.5' : '') + '"><a href="' + evEsc(url) + '" target="_blank" rel="noopener" style="flex:1 1 220px">' + evEsc(s.nome) + '</a><span>' + (s.stelle ? s.stelle + '★ ' : '') + (s.voto ? 'voto ' + s.voto + '/5 (' + s.recensioni + ')' : '') + '</span><span style="color:var(--text3)">' + evEsc(s.fonte) + '</span><strong>€ ' + Math.round(s.totale / ric.notti) + ' a notte</strong><span style="color:var(--text3)">€ ' + s.totale + ' totale</span>' + (no ? '<em>non conteggiata</em>' : '<button class="btn btn-sm" onclick="pzSegui(\'' + ric.id + '\',\'' + r.ci + '\',' + o.i + ')">+ Segui</button><button class="btn btn-sm" onclick="pzEscludi(\'' + ric.id + '\',\'' + r.ci + '\',' + o.i + ')">Escludi</button>') + '</div>'; }).join('') || 'Nessuna struttura trovata.' : '<div style="color:var(--text3)">L\'elenco delle strutture si conserva solo per le ultime 3 ricerche.</div>') + '</div></td></tr>';
+    }
+    return h;
+  }).join('');
+  return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><label for="pz-ric" style="font-size:12.5px;font-weight:700">Ricerca salvata</label><select id="pz-ric" onchange="pzScegli(this.value)" style="padding:6px;border:1px solid var(--border2);border-radius:6px;max-width:100%">' + z.ricerche.slice().reverse().map(function(x) { return '<option value="' + x.id + '"' + (x === ric ? ' selected' : '') + '>' + evEsc(x.zona) + ' · ' + (x.tipo === 'case' ? 'case vacanza' : 'hotel e B&amp;B') + ' · ' + x.chiave.split('|')[3] + ' pers. · ' + x.notti + ' notti · ' + quando(x.quando) + '</option>'; }).join('') + '</select><button class="btn btn-sm" style="color:var(--red)" onclick="pzEliminaRicerca(\'' + ric.id + '\')">Elimina</button></div>' +
+    '<div style="font-size:12px;color:var(--text3);margin-bottom:6px">Prezzi a notte: totale del soggiorno diviso le notti. "Metà mercato" vuol dire che metà delle strutture costa meno e metà di più.</div>' + pzGrafico(serie, true) +
+    '<div style="overflow-x:auto;margin-top:8px"><table style="border-collapse:collapse;font-size:12.5px;width:100%"><thead><tr style="text-align:left;color:var(--text3);font-size:11px">' + ['Arrivo', 'Strutture', 'Min – Max', 'Metà mercato', 'Dall\'ultima volta', 'Il mio prezzo', 'Differenza', 'Consigliato', 'Richiesta stimata', 'Eventi'].map(function(t) { return '<th style="padding:5px 6px">' + t + '</th>'; }).join('') + '</tr></thead><tbody>' + righe + '</tbody></table></div>' +
+    '<div style="font-size:11.5px;color:var(--text3);margin-top:8px">La richiesta è una stima: confronta i prezzi di ogni data con quelli delle altre date cercate, non conta i turisti. Il prezzo consigliato non cambia il listino: decidi tu.</div>' +
+    (z.esclusi.length ? '<div style="font-size:12px;margin-top:8px">Escluse dal conteggio: ' + z.esclusi.map(function(e, i) { return evEsc(e) + ' <button class="btn btn-sm" onclick="pzRiammetti(' + i + ')">Rimetti</button>'; }).join(' ') + '</div>' : '');
+}
+function pzRender() {
+  var box = document.getElementById('pz-box'); if (!box) return;
+  var z = pzDati(), c = z.cfg, date = pzDateRicerca(c), S = 'style="width:100%;padding:7px 8px;border:1px solid var(--border2);border-radius:6px;font-size:13px"';
+  var campo = function(l, h) { return '<label style="display:block;font-size:11.5px;color:var(--text2);text-transform:none">' + l + h + '</label>'; };
+  var num = function(k, l, a, b) { return campo(l, '<input type="number" id="pz-' + k + '" min="' + a + '" max="' + b + '" value="' + (c[k] || (a > 0 ? a : k === 'pos' ? 0 : '')) + '" onchange="pzCambia()" ' + S + '>'); };
+  var sel = function(k, l, o) { return campo(l, '<select id="pz-' + k + '" onchange="pzCambia()" ' + S + '>' + o.map(function(x) { return '<option value="' + x[0] + '"' + (String(c[k]) === String(x[0]) ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'); };
+  var griglia = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px">', evz = z.eventi.filter(function(e) { return e.zona.toLowerCase() === c.zona.toLowerCase(); });
+  box.innerHTML = '<div class="card"><div class="card-header"><span class="card-title">🔎 Prezzi di zona</span></div><div class="modal-body">' + griglia +
+    campo('Zona', '<input type="text" id="pz-zona" value="' + evEsc(c.zona) + '" placeholder="es. Otranto" onchange="pzCambia()" ' + S + '>') +
+    sel('tipo', 'Cosa cercare', [['case', 'Case e appartamenti'], ['hotel', 'Hotel e B&amp;B']]) +
+    (c.tipo === 'case' ? sel('camere', 'Camere da letto', [[0, 'Tutte'], [1, 'Almeno 1'], [2, 'Almeno 2'], [3, 'Almeno 3']]) : sel('stelle', 'Stelle', [['', 'Tutte'], ['2', '2 stelle'], ['3', '3 stelle'], ['4', '4 stelle'], ['5', '5 stelle'], ['3,4', '3 e 4 stelle']])) +
+    num('pax', 'Persone', 1, 20) + num('notti', 'Notti', 1, 30) + campo('Arrivi dal', '<input type="date" id="pz-dal" value="' + c.dal + '" onchange="pzCambia()" ' + S + '>') + campo('al', '<input type="date" id="pz-al" value="' + c.al + '" onchange="pzCambia()" ' + S + '>') +
+    sel('giorni', 'Giorni di arrivo', [['sab', 'Solo sabato'], ['vensab', 'Venerdì e sabato'], ['mersab', 'Mercoledì e sabato'], ['tutti', 'Tutti i giorni']]) + '</div>' + griglia +
+    num('pos', 'Rispetto al mercato voglio stare a (%)', -50, 100) + num('min', 'Mai sotto (€ a notte)', 0, 99999) + num('max', 'Mai sopra (€ a notte)', 0, 99999) + '</div>' +
+    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + (pzStato.corre ? '<button class="btn" onclick="pzFerma()">Ferma</button>' : '<button class="btn btn-primary" onclick="pzCerca()">🔎 Cerca i prezzi</button>') + '<button class="btn" onclick="pzProva()"' + (pzStato.corre ? ' disabled' : '') + '>Controlla collegamento</button><span style="font-size:12.5px;color:' + (date.length > PZ_MAX ? 'var(--red)' : 'var(--text3)') + '">Questa ricerca userà al massimo ' + date.length + ' ricerche del tuo piano' + (date.length > PZ_MAX ? ' (massimo ' + PZ_MAX + ' per volta)' : '') + '.</span></div>' +
+    '<div id="pz-msg" role="status" style="font-size:13px;margin-top:8px;color:' + (pzStato.err ? 'var(--red)' : 'var(--text2)') + '">' + evEsc(pzStato.msg) + '</div>' +
+    '<details style="margin-top:10px"' + (z.ricerche.length ? '' : ' open') + '><summary style="cursor:pointer;font-size:12.5px;font-weight:700">⚙️ Attivazione (una volta sola)</summary><ol style="font-size:12.5px;line-height:1.7;margin:8px 0 0 18px"><li>Crea un account su <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noopener">serpapi.com</a> e copia la tua chiave ("API Key").</li><li>Su Supabase apri <strong>Edge Functions</strong> → <strong>Secrets</strong>: nome <code>SERPAPI_KEY</code>, valore la chiave. Salva.</li><li>Sempre in <strong>Edge Functions</strong> crea la funzione <code>prezzi-zona</code> e incolla il file <code>index.ts</code>. Pubblica.</li><li>Nelle impostazioni della funzione spegni <strong>Verify JWT</strong>: controlla lei stessa che tu abbia fatto l\'accesso.</li><li>Torna qui e premi <strong>Controlla collegamento</strong>.</li></ol></details></div></div>' +
+    '<div class="card" style="margin-top:16px"><div class="card-header"><span class="card-title">📈 Risultati</span></div><div class="modal-body">' + pzRisultati(z) + '</div></div>' +
+    '<div class="card" style="margin:16px 0"><div class="card-header"><span class="card-title">🎉 Eventi in zona' + (c.zona ? ' — ' + evEsc(c.zona) : '') + '</span></div><div class="modal-body"><div style="font-size:12.5px;color:var(--text3);margin-bottom:8px">Festività e ponti ci sono già. Qui aggiungi sagre, concerti e fiere: compariranno accanto alle date nei risultati.</div>' +
+    evz.map(function(e) { return '<div style="font-size:13px;padding:3px 0">' + evEsc(e.nome) + ' · ' + fmtDate(e.dal) + (e.al !== e.dal ? ' → ' + fmtDate(e.al) : '') + ' <button class="btn btn-sm" aria-label="Elimina evento" onclick="pzEliminaEvento(\'' + e.id + '\')">✕</button></div>'; }).join('') +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:6px"><div style="flex:1 1 180px">' + campo('Nome evento', '<input type="text" id="pz-ev-n" ' + S + '>') + '</div>' + campo('Dal', '<input type="date" id="pz-ev-d" ' + S + '>') + campo('al', '<input type="date" id="pz-ev-a" ' + S + '>') + '<button class="btn" onclick="pzAggiungiEvento()">+ Aggiungi</button><button class="btn" onclick="pzCercaEventi()">Cerca eventi sul web (1 ricerca)</button></div>' +
+    (pzStato.link ? pzStato.link.map(function(l) { return /^https?:\/\//i.test(l.link) ? '<div style="font-size:12.5px;margin-top:8px"><a href="' + evEsc(l.link) + '" target="_blank" rel="noopener">' + evEsc(l.titolo) + '</a><div style="color:var(--text3)">' + evEsc(l.testo) + '</div></div>' : ''; }).join('') : '') + '</div></div>' +
+    '<div id="pz-tip" style="display:none;position:fixed;z-index:9999;background:#222;color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;pointer-events:none;max-width:230px"></div>';
 }
 
 // ════════════════════════════════════════════════════════════════════════════
